@@ -4,6 +4,10 @@
 // - Claude works: they gather by the window to pray (think); once it writes its answer, they type on laptops (reply);
 // - a merge, commit, push or deploy (asked for in your message, or a git or deploy command Claude ran): its ritual plays whole;
 // - the turn ends: they walk home into the everyday loop;
+// - you send "cat:sleep" (the whole message): they curl up and nap for a few minutes (scenes/director.js NAP), then wake
+//   and go back to what the session is doing; nothing wakes them early;
+// - every 10 to 15 minutes, while the room is quiet, a magic moment: one kitten flies across the room in a cape, floats
+//   like a ghost, or strolls on two legs while the others watch (scenes/director.js MAGIC, magicPlan);
 // - every few minutes the world through the window moves on a step (scenes/world.js): morning, noon and afternoon in
 //   light mode (dusk, night and before dawn in dark), the moon's phases day by day, the seasons, and their weather;
 //   on fair days of spring, summer and autumn the kittens are out in the garden (scenes/garden.js).
@@ -25,7 +29,7 @@ import type { PluginOptions, Register, ThemeSetArgs, Timer } from 'claude-code'
 import { makeColors } from './make-colors.js'
 import { catParadeSvg } from './scenes/cats.js'
 import type { Scene } from './scenes/director.js'
-import { altOf, ritualsInCommand, ritualsInPrompt, sceneOrNull, Stage, svgOf } from './scenes/director.js'
+import { altOf, magicPlan, napAsked, ritualsInCommand, ritualsInPrompt, sceneOrNull, Stage, svgOf } from './scenes/director.js'
 
 export const PLUGIN = 'cat-parade'
 export const SCENE_NAME = 'cat-parade'
@@ -110,6 +114,7 @@ export const register: Register = (on, options) => {
   let drive: ((task: Task) => void) | null = null
   let wake: Timer | null = null
   let cycle: Timer | null = null
+  let magic: Timer | null = null
 
   on('session.start', async ($, e, next) => {
     const unpainted = problems.find(line => line.startsWith("Desktop won't paint"))
@@ -185,6 +190,20 @@ export const register: Register = (on, options) => {
     cycle?.cancel()
     cycle = settings.weatherMinutes > 0 ? $.clock.every(settings.weatherMinutes * 60_000, () => void run(world)) : null
     if (settings.reactions) {
+      // A magic moment now and then: when it is due, the stage takes it only if the room is quiet (else it is skipped),
+      // and the next one is planned from then.
+      const plan = (now: number) => {
+        magic?.cancel()
+        magic = $.clock.after(magicPlan(now).inMs, () => {
+          magic = null
+          void run(async later => {
+            stage.magic(magicPlan(later).kind)
+            await step(later)
+            plan(later)
+          })
+        })
+      }
+      await run(plan)
       drive = task => {
         $.clock.after(0, () => {
           void run(now => {
@@ -236,9 +255,10 @@ export const register: Register = (on, options) => {
     const quiet = !turnOn
     const result = await next(e)
 
-    // Only what the person sent, and only if no plugin dropped it.
+    // Only what the person sent, and only if no plugin dropped it. Only what it asks for goes on, never its text.
     if (result.drop === undefined && e.isMeta !== true) {
-      const message = { quiet, rituals: ritualsInPrompt(e.text) }
+      const nap = napAsked(e.text)
+      const message = { quiet, rituals: nap ? [] : ritualsInPrompt(e.text), nap }
 
       drive?.(s => s.sent(message))
     }

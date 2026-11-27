@@ -6,7 +6,7 @@ declare module 'claude-code' {
   interface PluginState {
     'cat-parade': {
       scene: {
-        kind: 'idle' | 'listen' | 'think' | 'reply' | 'merge' | 'commit' | 'push' | 'deploy'
+        kind: 'idle' | 'listen' | 'think' | 'reply' | 'merge' | 'commit' | 'push' | 'deploy' | 'nap' | 'wake' | 'fly' | 'ghost' | 'stroll'
         weather: string
         world?: number | null
         at: number

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Parade storm prayer</title>
+<style>
+  html, body { margin: 0; background: #111; font: 14px/1.45 system-ui, sans-serif; color: #eee; }
+  p { margin: 8px 16px; color: #bbb; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 8px 8px; }
+  figure { margin: 0; }
+  figcaption { color: #bbb; padding: 4px 2px; }
+  img { display: block; width: 100%; height: auto; border-radius: 6px; }
+  .wide img { border-radius: 0; }
+</style>
+</head>
+<body>
+<p>Draft for review: the prayer ring in a storm, up close. Each kitten in a cloak and with its own magic weapon; the sphere at 8 s, 25 s and 50 s (it grows for 40 s, then trembles). Below: the whole room, papers and gusts blowing through.</p>
+<div class="row" id="dark"></div>
+<div class="row" id="light"></div>
+<div class="wide" id="room"></div>
+<script type="module">
+  import { moodSvg } from '../hooks/scenes/moods.js'
+  import { posesAt } from '../hooks/scenes/cats.js'
+  const from = posesAt(40)
+  const img = (svg, box) => {
+    const im = new Image()
+    const s = box ? svg.replace(/viewBox="[^"]*"/, `viewBox="${box}"`) : svg
+    im.src = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }))
+    return im
+  }
+  for (const mode of ['dark', 'light']) {
+    for (const at of [8, 25, 50]) {
+      // elapsed counts from the scene's start: the kittens walk in first (about 4 s), then pray.
+      const svg = moodSvg('think', { mode, from, elapsed: at + 4, world: 14 })
+      const fig = document.createElement('figure')
+      fig.append(img(svg, '1150 300 360 560'))
+      const cap = document.createElement('figcaption')
+      cap.textContent = `${mode}, ${at} s into the prayer`
+      fig.append(cap)
+      document.getElementById(mode).append(fig)
+    }
+  }
+  document.getElementById('room').append(img(moodSvg('think', { mode: 'light', from, elapsed: 20, world: 2 })))
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // Types for moods.js (plain JS so the browser preview can import it unbuilt).
 import type { Mode, Pose } from './cats.js'
 
-export type Mood = 'listen' | 'think' | 'reply' | 'merge' | 'commit' | 'push' | 'deploy'
+export type Mood = 'listen' | 'think' | 'reply' | 'merge' | 'commit' | 'push' | 'deploy' | 'nap' | 'wake' | 'fly' | 'ghost' | 'stroll'
 /** Every mood, in a sensible order for previews. */
 export declare const MOODS: readonly Mood[]
 /** E: seconds until every kitten has walked to its place; T: until the one-shot choreography has played out. */
@@ -12,6 +12,8 @@ export declare const CLEAR: ReadonlyArray<readonly [number, number]>
 export declare const LEAF_DOTS: ReadonlyArray<readonly [number, number, number]>
 /** What a mood leaves in view once settled, as boxes [left, top, right, bottom] (kittens and props; none for listen). */
 export declare function moodExtents(mood: Mood, from: ReadonlyArray<Pose>): Array<[number, number, number, number]>
+/** A magic moment's performer (its index and steps) and when it has walked to its spot (E). */
+export declare function magicTrace(mood: 'fly' | 'ghost' | 'stroll', from: ReadonlyArray<Pose>): { who: number; performer: Array<Pose & { t: number; o?: number; k?: number }>; E: number }
 /** Where each kitten ends up in a mood: where the next scene walks them from. */
 export declare function moodLayout(mood: Mood, from: ReadonlyArray<Pose>): Pose[]
 /**

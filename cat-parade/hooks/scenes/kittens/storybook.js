@@ -23,7 +23,9 @@
 // Coat marks are clipped to `sb-ch` (head), `sb-cs` (sitting body), `sb-cr` (standing body), `sb-cl`
 // (loaf), `sb-ck` (back view): change a shape there too.
 // Mood poses (alert, pray, type, push, cheer, big, and the perked head `sb-hp`) live apart in MOOD_DEFS,
-// exported through moodDefs() and moodCss() for scenes/moods.js alone, so the everyday scene stays small.
+// exported through moodDefs() and moodCss() for scenes/moods.js alone, so the everyday scene stays small. The magic
+// poses (fly, ghost, upright) live apart the same way, in WHIMSY_DEFS (whimsyDefs(), whimsyCss()), drawn only by the
+// magic moments in scenes/moods.js.
 // Classes here are all two or three letters starting with s, x or t, never a name cats.js uses.
 import { blend, INK, PINK, BLUSH, MOUTH, TONGUE } from './common.js'
 
@@ -389,6 +391,63 @@ export function moodDefs() {
 export const MOOD_POSES = Object.keys(MOOD_DEFS)
 export function moodCss() {
   return MOOD_CSS
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Magic poses: drawn only by the magic-moment scene, so the everyday scene does not carry them.
+// fly (soaring like a superhero, a little red cape streaming), ghost (see-through, floating, paws drooping
+// forward, a soft glow), upright (strolling on two hind legs, front paws swinging like arms).
+
+const CAPE = 'M10 -40C-4 -48 -22 -56 -44 -58C-40 -54 -44 -50 -52 -48C-36 -44 -18 -40 -4 -38Z'
+const WHIMSY_DEFS = {
+  fly: G('xfy', '0 -30px',
+    limb('M14 -30L46 -36', true, [48, -36.5, 4.2, 3.2]) + limb('M-28 -26L-58 -23', true, [-60, -23, 4.2, 3.2]) +
+    G('xtl', '-36px -32px', tail('M-36 -32C-52 -30 -66 -36 -78 -31C-82 -29 -82 -25 -78 -25')) +
+    G('xcp', '8px -40px', `<path class="tcp" d="${CAPE}"/><path class="tcl" d="M0 -42C-14 -48 -28 -52 -42 -54"/>`) +
+    U('rb') + '<circle class="tcp" cx="12" cy="-38" r="3.2"/>' +
+    limb('M10 -27L45 -27', false, [47, -27, 4.2, 3.2]) + limb('M-24 -22L-56 -16', false, [-58, -16, 4.2, 3.2]) +
+    U('hh', 'translate(28 -46) rotate(-6)')),
+  ghost: G('xgo', '0 0',
+    `<ellipse fill="url(#sb-gh)" cx="2" cy="-36" rx="52" ry="56"/>` +
+    `<g opacity=".62">` + U('sb') + G('xts', '-16px -4px', tail('M-16 -4C-26 2 -30 12 -22 18C-16 22 -12 16 -16 12')) +
+    U('hc', 'translate(4 -52) rotate(-4)') +
+    limb('M0 -30Q10 -34 16 -29', true, [17, -27.5, 3.8, 3]) + limb('M8 -29Q18 -32 24 -26', false, [25, -24.5, 3.8, 3]) + `</g>`),
+  upright: G('xup', '0 0',
+    G('xua', '-6px -40px', limb('M-6 -40Q-10 -32 -9 -25', true, [-9, -23.5, 3.8, 3.2])) +
+    G('xul', '-2px -14px', limb('M-2 -14L-3 -3.5', true, [-1.5, -2.6])) +
+    G('xtl', '-12px -18px', tail('M-12 -18C-28 -18 -36 -32 -32 -44C-30 -50 -24 -49 -25 -45')) +
+    U('sb', 'translate(0 -12) scale(.92 1.02)') +
+    G('xur', '6px -14px', limb('M6 -14L7 -3.5', false, [8.5, -2.6])) +
+    G('xub', '10px -40px', limb('M10 -40Q14 -32 13 -25', false, [13, -23.5, 3.8, 3.2])) +
+    U('ho', 'translate(4 -63)')),
+}
+
+const WHIMSY_CSS = [
+  '.tcp{fill:#d9534f;stroke:#a83a36;stroke-width:1.2px;stroke-linejoin:round}.tcl{fill:none;stroke:#b8443f;stroke-width:1px;opacity:.6}',
+  '.xfy,.xcp,.xgo,.xup,.xul,.xur,.xua,.xub{animation:1s ease-in-out infinite alternate;animation-delay:var(--dl,0s)}',
+  // Flying: a gentle rise and dip, the cape rippling.
+  '.xfy{animation-name:sfy;animation-duration:1.6s}',
+  '@keyframes sfy{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(-6px) rotate(1deg)}}',
+  '.xcp{animation-name:scp;animation-duration:.5s}',
+  '@keyframes scp{from{transform:scaleY(.86) skewX(4deg)}to{transform:scaleY(1.12) skewX(-4deg)}}',
+  // Ghost: drifting up and down, slowly.
+  '.xgo{animation-name:sgo;animation-duration:2.4s}',
+  '@keyframes sgo{from{transform:translateY(0)}to{transform:translateY(-12px)}}',
+  // Upright: a little bounce per step, legs and arms swinging in turn.
+  '.xup{animation-name:sup;animation-duration:.45s}',
+  '@keyframes sup{from{transform:translateY(0)}to{transform:translateY(-2px)}}',
+  '.xul,.xub{animation-name:sul;animation-duration:.9s}.xur,.xua{animation-name:sul;animation-duration:.9s;animation-direction:alternate-reverse}',
+  '@keyframes sul{from{transform:rotate(-22deg)}to{transform:rotate(22deg)}}',
+].join('\n')
+
+/** The magic poses' defs (ids `sb-fly`, `sb-ghost`, `sb-upright`) and their rules. */
+export function whimsyDefs() {
+  return '<radialGradient id="sb-gh"><stop offset="0" stop-color="#f2f6ff" stop-opacity=".55"/><stop offset="1" stop-color="#f2f6ff" stop-opacity="0"/></radialGradient>' +
+    Object.entries(WHIMSY_DEFS).map(([k, v]) => def(k, v)).join('')
+}
+export const WHIMSY_POSES = Object.keys(WHIMSY_DEFS)
+export function whimsyCss() {
+  return WHIMSY_CSS
 }
 
 export default {

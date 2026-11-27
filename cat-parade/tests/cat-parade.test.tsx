@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { COLOR_PROBLEMS, LOOK, SCENE } from '../hooks/register'
 import { CAP, catParadeSvg, depthScale, FOOT, PASS, PERIOD, POSES, posesAt, sceneShell, SCRIPT, scenePlan, STYLES, WEATHERS } from '../hooks/scenes/cats.js'
-import { CLEAR, HOME_WALK, homeSvg, LEAF_DOTS, moodExtents, MOODS, moodLayout, moodSvg } from '../hooks/scenes/moods.js'
+import { CLEAR, HOME_WALK, homeSvg, LEAF_DOTS, magicTrace, moodExtents, MOODS, moodLayout, moodSvg } from '../hooks/scenes/moods.js'
 import { placeOf, SEASONS, WORLD_STEPS, worldOf } from '../hooks/scenes/world.js'
 import { expectBackdropRules } from './backdrop-rules'
 import { sceneStats } from './scene-stats.js'
@@ -129,8 +129,8 @@ test('every mood keeps its kittens and props out from under the sidebar, the cha
       }
     }
   }
-  // Each kitten counts, and the props too (the ring's sphere and candles).
-  expect(moodExtents('think', posesAt(0)).length).toBe(15)
+  // Each kitten counts, and the props too (the ring's sphere at its full size, the candles and each kitten's weapon).
+  expect(moodExtents('think', posesAt(0)).length).toBe(22)
 })
 
 test('the scene stays light enough to animate', async () => {
@@ -350,4 +350,44 @@ test('storybook draws every pose; the inline styles fall back to their run and s
 test('the look names our scene and paints on desktop', async () => {
   expect(LOOK.backdrop).toEqual({ scene: 'cat-parade', glass: { blur: 12, opacity: 0.55 } })
   expect(COLOR_PROBLEMS.filter(line => line.startsWith("Desktop won't paint"))).toEqual([])
+})
+
+test('a magic trick plays where there is room: the performer keeps off the kittens watching', async () => {
+  // The watchers stay where they are, so the trick's floor spots are picked for room (moods.js placeTrick). From any
+  // moment of the loop, the performer's places on the floor once it has arrived keep clear of every watcher on the
+  // floor (footprints from FOOT, depth within PASS); the stroll, the longest, may brush one in a few moments.
+  const touches = { fly: 0, ghost: 0, stroll: 0 }
+  let moments = 0
+  for (let t = 0; t < 240; t += 1.5) {
+    moments++
+    const from = posesAt(t)
+    for (const mood of ['fly', 'ghost', 'stroll'] as const) {
+      const { who, performer, E } = magicTrace(mood, from)
+      const hit = performer.filter(q => q.t >= E && (q.l ?? 0) <= 1).some(q => from.some((w, i) => {
+        if (i === who || (w.l ?? 0) > 1) return false
+        const half = (FOOT[q.p as keyof typeof FOOT] ?? FOOT.sit)[0] * 1.3 * depthScale(q.y) + (FOOT[w.p as keyof typeof FOOT] ?? FOOT.sit)[0] * 1.3 * depthScale(w.y)
+        return Math.abs(q.x - w.x) < half && Math.abs(q.y - w.y) < PASS
+      }))
+      if (hit) touches[mood]++
+    }
+  }
+  expect(touches.fly).toBe(0)
+  expect(touches.ghost).toBe(0)
+  expect(touches.stroll).toBeLessThanOrEqual(Math.ceil(moments * 0.02))
+})
+
+test('the prayer is a storm: cloaks and weapons for all, papers and gusts, a sphere that swells, still or moving', async () => {
+  const svg = moodSvg('think', { mode: 'light', from: posesAt(40) })
+  // Seven cloaks (each its own colour), seven weapons glowing at the tip, ten papers, six gusts.
+  expect(svg.match(/class="mcf"/g)?.length).toBe(7)
+  expect(new Set(svg.match(/<path d="M-1[35] -4[05]Q[^"]*" fill="(#[0-9a-f]{6})"/g)).size).toBe(7)
+  expect(svg.match(/class="mwp"/g)?.length).toBe(7)
+  expect(svg.match(/class="mpp"/g)?.length).toBe(10)
+  expect(svg.match(/class="mwi"/g)?.length).toBe(6)
+  // The still picture (reduced motion) is the end of the swell: the sphere at its full size, its glow on.
+  expect(svg).toContain('class="mbx" transform="scale(1.9)"')
+  // The papers' still places are spread across the room, not piled in a corner.
+  const xs = [...svg.matchAll(/class="mpp"[^>]*transform="translate\((\d+) /g)].map(m => Number(m[1]))
+  expect(Math.min(...xs)).toBeLessThan(300)
+  expect(Math.max(...xs)).toBeGreaterThan(1300)
 })

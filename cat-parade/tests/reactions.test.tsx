@@ -15,6 +15,12 @@ import {
   holdOf,
   layoutAt,
   loopAt,
+  MAGIC,
+  MAGIC_MIN,
+  MAGIC_SPAN,
+  magicPlan,
+  NAP,
+  napAsked,
   reweather,
   ritualsInCommand,
   ritualsInPrompt,
@@ -476,7 +482,8 @@ test('a reload in a session the 0.3 version ran shows the world right away', { o
   await room.unmount()
 })
 
-test('no world step is heavier than the shipped everyday loop, in any weather, and moods with a world stay lighter', async () => {
+// It draws every world step in every weather and every mood: more than the default 5 s on a slow machine.
+test('no world step is heavier than the shipped everyday loop, in any weather, and moods with a world stay lighter', { timeoutMs: 20_000 }, async () => {
   const shipped = sceneStats(SCENE).animated
   for (let k = 0; k < WORLD_STEPS; k++) {
     for (const weather of WEATHERS) {
@@ -579,5 +586,167 @@ test('a commit run through PowerShell plays the commit too', async ($, on) => {
   expect(await $.tool.call({ tool: 'PowerShell', command: 'git -C C:/work commit -am "x"' })).toMatchObject({ result: { stdout: '' } })
   await clock.settle()
   expect(String((await room.find({ type: 'Svg' }))?.props.alt)).toMatch(/box/)
+  await room.unmount()
+})
+
+test('only the whole message "cat:sleep" asks for a nap', async () => {
+  for (const yes of ['cat:sleep', '  CAT:Sleep\n', 'Cat:SLEEP']) expect(napAsked(yes)).toBe(true)
+  for (const no of ['can I make the cats sleep on cat:sleep?', 'cat: sleep', 'cat:sleeping', 'cat:sleep now', 'sleep', '']) {
+    expect(`${no} ${napAsked(no)}`).toBe(`${no} false`)
+  }
+})
+
+test('a nap comes first, stays its time whatever happens, then they wake and go back to the turn', async () => {
+  const stage = new Stage()
+  stage.restore(null, T0)
+  // "cat:sleep" starts a turn like any message: the nap comes first, no ears perk up.
+  stage.sent({ quiet: true, rituals: [], nap: true })
+  stage.turnStarted()
+  const asleep = stage.decide(T0)
+  expect(asleep.show?.kind).toBe('nap')
+  expect(asleep.wakeIn).toBe(NAP * 1000)
+  const nap = asleep.show as Scene
+  // While they nap: messages, rituals, Claude's commands, the spinner and another "cat:sleep" change nothing, and
+  // nothing is saved for later.
+  stage.sent({ quiet: true, rituals: ['commit'] })
+  stage.ran(['push'])
+  stage.spinner('reply')
+  stage.sent({ quiet: false, rituals: [], nap: true })
+  expect(stage.queue).toEqual([])
+  expect(stage.listen).toBe(false)
+  expect(stage.decide(T0 + 60_000)).toEqual({ show: null, wakeIn: (NAP - 60) * 1000 })
+  // A world step mid-nap redraws the nap joined where it has got to: the same nap, the same end.
+  const stepped = reweather(nap, 'rain', T0 + 90_000)
+  expect([stepped.kind, stepped.at, stepped.joined]).toEqual(['nap', T0, 90])
+  // Its time is up: they wake where they lie, then go to what the turn is doing (typing: the spinner said so).
+  const rest = play(stage, T0 + NAP * 1000, T0 + NAP * 1000 + 60_000)
+  expect(rest.shown).toEqual([[T0 + NAP * 1000, 'wake'], [T0 + (NAP + HOLD.wake) * 1000, 'reply']])
+  const wake = change(nap, 'wake', T0 + NAP * 1000)
+  expect(layoutAt(wake, wake.at).map(q => [q.x, q.y])).toEqual(layoutAt(nap, wake.at).map(q => [q.x, q.y]))
+  // The wake-up's still picture is the room lit again: the nap's dimness ends faded out.
+  expect(svgOf(wake)).toContain('<g class="mdu" opacity="0"')
+  // Awake again: a ritual asked for now plays.
+  stage.ran(['deploy'])
+  expect(stage.want()).toBe('deploy')
+})
+
+test('a nap asked mid-turn waits for the scene on screen, drops what was queued, and a reload ends it', async () => {
+  const stage = new Stage()
+  stage.restore(null, T0)
+  stage.sent({ quiet: true, rituals: ['merge'] })
+  stage.turnStarted()
+  const shown = play(stage, T0, T0 + 1000).shown
+  expect(shown.map(([, kind]) => kind)).toEqual(['listen'])
+  stage.sent({ quiet: false, rituals: [], nap: true })
+  expect(stage.queue).toEqual([])
+  // Listening keeps its beat, then the nap.
+  expect(play(stage, T0, T0 + 10_000).shown).toEqual([[T0 + HOLD.listen * 1000, 'nap']])
+  // A reload mid-nap: the new copy never heard the message, so they walk home.
+  const again = new Stage()
+  again.restore(stage.scene, T0 + 30_000)
+  expect(again.scene?.kind).toBe('idle')
+  expect(again.napping()).toBe(false)
+})
+
+test('"cat:sleep" sent through the hooks puts the room to sleep for the nap, then it wakes', async ($, on) => {
+  const clock = mock.clock(on, { now: T0 })
+  engine(on)
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: 'done' }))
+  await $.session.start(START)
+  const room = await $.ui.mount(BACKDROP)
+  const alt = async () => {
+    const svg = await room.find({ type: 'Svg' })
+    expectBackdropRules(String(svg?.props.source ?? ''))
+    return String(svg?.props.alt ?? '')
+  }
+  await clock.settle()
+  expect(await $.prompt.submit({ text: 'cat:sleep', ...TYPED })).toMatchObject({ text: 'cat:sleep' })
+  await $.turn.start({ text: 'cat:sleep', turnId: 't1' })
+  await clock.settle()
+  expect(await alt()).toMatch(/asleep/)
+  await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'Shh.', durationMs: 2000, isAborted: false })
+  // Asking for a commit mid-nap: still asleep, and no box later.
+  await $.prompt.submit({ text: 'please commit this', ...TYPED })
+  await $.turn.start({ text: 'please commit this', turnId: 't2' })
+  await clock.advance(60_000)
+  expect(await alt()).toMatch(/asleep/)
+  await $.turn.complete({ turnId: 't2', reason: 'answer', answer: 'Done.', durationMs: 2000, isAborted: false })
+  await clock.advance((NAP - 60) * 1000)
+  expect(await alt()).toMatch(/waking/)
+  await clock.advance(HOLD.wake * 1000)
+  expect(await alt()).toBe(altOf(firstScene(T0, WORLD0)))
+  await room.unmount()
+})
+
+test('a magic moment comes every 10 to 15 minutes, the same for the same moment, and each trick comes up', async () => {
+  const seen = new Set<string>()
+  for (let k = 0; k < 400; k++) {
+    const ms = T0 + k * 61_237
+    const plan = magicPlan(ms)
+    expect(plan.inMs).toBeGreaterThanOrEqual(MAGIC_MIN)
+    expect(plan.inMs).toBeLessThan(MAGIC_MIN + MAGIC_SPAN)
+    expect(magicPlan(ms)).toEqual(plan)
+    seen.add(plan.kind)
+  }
+  expect([...seen].sort()).toEqual([...MAGIC].sort())
+})
+
+test('a magic moment plays only in a quiet room, whole, then they walk home', async () => {
+  for (const kind of MAGIC) {
+    const stage = new Stage()
+    stage.restore(null, T0)
+    expect(stage.magic(kind)).toBe(true)
+    const on = stage.decide(T0)
+    expect(on.show?.kind).toBe(kind)
+    const trick = on.show as Scene
+    // It plays whole, like a ritual: home only once its choreography is over.
+    expect(on.wakeIn).toBe(Math.ceil((moodTiming(kind, trick.from ?? []).T + 0.5) * 1000))
+    const back = stage.decide(T0 + (on.wakeIn ?? 0))
+    expect([back.show?.kind, back.show?.from !== null]).toEqual(['idle', true])
+    // No kitten drawn twice or lost: the performer ends where its trick leaves it, the others where they watched.
+    expect(back.show?.from).toEqual(layoutAt(trick, T0 + (on.wakeIn ?? 0)))
+  }
+  // Not quiet: a turn running, a message waiting, a nap: skipped.
+  const busy = new Stage()
+  busy.restore(null, T0)
+  busy.turnStarted()
+  expect(busy.magic('fly')).toBe(false)
+  const asked = new Stage()
+  asked.restore(null, T0)
+  asked.sent({ quiet: true, rituals: [] })
+  expect(asked.magic('ghost')).toBe(false)
+  const napping = new Stage()
+  napping.restore(null, T0)
+  napping.sent({ quiet: true, rituals: [], nap: true })
+  expect(napping.magic('stroll')).toBe(false)
+  // Taken, then a message before it starts: dropped, the ears perk up instead.
+  const late = new Stage()
+  late.restore(change(firstScene(T0), 'idle', T0), T0)
+  expect(late.magic('fly')).toBe(true)
+  late.sent({ quiet: true, rituals: [] })
+  late.turnStarted()
+  expect(play(late, T0, T0 + 60_000).shown.map(([, kind]) => kind)).toEqual(['listen', 'think'])
+})
+
+test('the timer plays a magic moment in a quiet session, then the everyday loop again', async ($, on) => {
+  const clock = mock.clock(on, { now: T0 })
+  engine(on)
+  await $.session.start(START)
+  const room = await $.ui.mount(BACKDROP)
+  const alt = async () => {
+    const svg = await room.find({ type: 'Svg' })
+    expectBackdropRules(String(svg?.props.source ?? ''))
+    return String(svg?.props.alt ?? '')
+  }
+  await clock.settle()
+  const due = magicPlan(T0)
+  await clock.advance(due.inMs - 1000)
+  expect(await alt()).toMatch(/napping, grooming/)
+  await clock.advance(1000)
+  expect(await alt()).toMatch(/watching one of them/)
+  await clock.advance(20_000)
+  expect(await alt()).toMatch(/napping, grooming/)
   await room.unmount()
 })

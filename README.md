@@ -4,7 +4,7 @@ Animated themes for the Claude Code desktop app: a picture that plays behind the
 
 | Theme | What it is |
 | --- | --- |
-| [`cat-parade`](cat-parade/README.md) | Storybook kittens of seven coats in a cozy room behind the chat. They nap, groom, bat the yarn and boop noses; they react to the session (listen when you send, pray while Claude thinks, type while it answers, play out commits, pushes, merges and deploys); and a storybook year turns outside the window. Sunny in light mode, moonlit in dark mode. |
+| [`cat-parade`](cat-parade/README.md) | Storybook kittens of seven coats in a cozy room behind the chat. They nap, groom, bat the yarn and boop noses; they react to the session (listen when you send, pray in cloaks in a storm while Claude thinks, type while it answers, play out commits, pushes, merges and deploys; send `cat:sleep` and they nap for three minutes; every 10 to 15 minutes one flies, floats like a ghost or strolls on two legs); and a storybook year turns outside the window. Sunny in light mode, moonlit in dark mode. |
 
 This repository is private. You can install from it only if you have been invited to it on GitHub.
 
@@ -30,7 +30,7 @@ nyanthemes/
 │   ├── tests/               # `claude plugin test` suites and the backdrop rules
 │   ├── preview/             # browser previews, not shipped to the app
 │   └── README.md            # how the theme works, "to change X, edit Y", rules the scene must keep
-└── snapshots/               # read-only copies of earlier cat-parade releases (0.2.0 to 0.4.1)
+└── snapshots/               # read-only copies of earlier cat-parade releases (0.2.0 to 0.5.0)
 ```
 
 `snapshots/` keeps each earlier release as it shipped, for comparing a change against what used to work and for going back. Don't edit them, and don't install them.
@@ -112,7 +112,7 @@ echo '{"weatherMinutes":"0"}' | claude plugin configure cat-parade --values-stdi
 
 | Option | Key | Default | What it does |
 | --- | --- | --- | --- |
-| Kittens react to the session | `reactions` | `true` | Off: the kittens keep to their everyday loop and ignore prompts, turns and git commands. |
+| Kittens react to the session | `reactions` | `true` | Off: the kittens keep to their everyday loop and ignore prompts, turns and git commands (no nap, no magic moments). |
 | Minutes per step of the world outside | `weatherMinutes` | `10` | How often the time of day, moon, season and weather move on. `0` turns the world off: a still, clear day indoors. |
 
 A change reloads the mod. For a copy loaded from a folder (Option C), the options live in `~/.claude/settings.json` under `pluginConfigs`, keyed `cat-parade` or `cat-parade@inline`; the cat-parade README shows the exact JSON.
@@ -204,7 +204,9 @@ On Windows, run it in Git Bash and write `python` in place of `python3` (there, 
 | `preview/index.html` | the room as the app draws it, with a time scrubber, light and dark, the reduced-motion still, and the size |
 | `preview/kittens.html` | every coat in every pose |
 | `preview/compare.html` | all seven drawing styles side by side |
-| `preview/moods.html` | the mood scenes, the world, the weathers, and "Play a turn" |
+| `preview/moods.html` | the mood scenes (the nap and the magic moments too), the world, the weathers, and "Play a turn" |
+| `preview/magic.html` | the three magic poses for every coat |
+| `preview/storm.html` | the storm prayer up close: cloaks, weapons and the swelling sphere |
 | `preview/world.html` | the whole storybook year, season by season |
 
 URL options for each page are in the cat-parade README, under **Develop**.
@@ -232,7 +234,7 @@ Run your branch with `claude --plugin-dir ./cat-parade`, or name the folder in `
 
 - **Bump the version** in `cat-parade/.claude-plugin/plugin.json` for every change that reaches users: patch for a fix (0.5.0 → 0.5.1), minor for a feature (→ 0.6.0), major for a breaking change. A new version is how people who installed the theme see that there is something to update.
 - **Update the docs in the same change**: the cat-parade README's description, its "to change X, edit Y" rows, its rules, and its known limits, and this README if install or layout changes.
-- **Keep the release you replaced**: copy it into `snapshots/cat-parade-<old version>/` (without `preview/`), as was done for 0.2.0 to 0.4.1.
+- **Keep the release you replaced**: copy it into `snapshots/cat-parade-<old version>/` (without `preview/`), as was done for 0.2.0 to 0.5.0.
 - Commit with a message that says what changed and why. Files are committed with LF line endings (`.gitattributes`).
 - Never commit secrets, `.env` files, or personal paths. The mod keeps only scene kinds and positions in session state, never prompt or command text: keep it that way.
 

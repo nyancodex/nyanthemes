@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Parade magic poses</title>
+<style>
+  html, body { margin: 0; background: #111; font: 14px/1.45 system-ui, sans-serif; color: #eee; }
+  h2 { margin: 12px 16px 4px; font-size: 15px; font-weight: 600; }
+  p { margin: 4px 16px; color: #bbb; }
+  img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<p>Draft for review: three magic poses for every coat, in light and dark. The bottom of each sheet shows them on the move.</p>
+<h2>Light room</h2><div id="light"></div>
+<h2>Dark room</h2><div id="dark"></div>
+<script type="module">
+  import { catParadeSvg, COATS } from '../hooks/scenes/cats.js'
+  import { whimsyDefs, whimsyCss, WHIMSY_POSES } from '../hooks/scenes/kittens/storybook.js'
+  const LABEL = { fly: 'flying', ghost: 'ghost', upright: 'on two legs' }
+  const kit = (coat, pose, x, y, s) =>
+    `<g transform="translate(${x} ${y}) scale(${s})"><g class="cat k-${COATS[coat].key}" style="--dl:-${coat * 0.7}s">` +
+    `<g transform="scale(1.3)"><use href="#sb-${pose}"/></g></g></g>`
+  function draw(mode) {
+    const svg = catParadeSvg(mode, 'storybook')
+    const W = 1640, H = 1080
+    const head = svg.slice(0, svg.indexOf('</style>') + 8).replace(/viewBox="[^"]*"/, `viewBox="0 0 ${W} ${H}"`)
+      .replace('preserveAspectRatio="xMidYMid slice"', 'preserveAspectRatio="xMidYMid meet"')
+    const parts = [head, `<defs>${whimsyDefs()}</defs><style>${whimsyCss()}` +
+      '@keyframes tvx{from{transform:translateX(-120px)}to{transform:translateX(1700px)}}.tvx{animation:tvx 9s linear infinite}' +
+      '.tvs{animation-duration:16s}.tvf{animation-duration:5s}</style>', `<rect width="${W}" height="${H}" class="rfl"/>`]
+    WHIMSY_POSES.forEach((pose, r) => {
+      COATS.forEach((c, i) => {
+        // Flying and ghost kittens hang above the floor; their shadow stays on it, smaller.
+        const lift = pose === 'upright' ? 0 : 50
+        const x = 120 + i * 232, y = 250 + r * 230
+        parts.push(`<ellipse cx="${x}" cy="${y}" rx="${lift ? 26 : 40}" ry="6" class="rsd"/>`)
+        parts.push(kit(i, pose, x, y - lift, pose === "fly" ? 1.15 : 1.4))
+        if (i === 0) parts.push(`<text x="16" y="${y - 175}" font-size="20" class="rbt">${LABEL[pose]}</text>`)
+      })
+    })
+    // On the move: one of each crossing the room.
+    parts.push(`<text x="16" y="860" font-size="20" class="rbt">on the move</text>`)
+    parts.push(`<g class="tvx tvf">${kit(0, 'fly', 0, 920, 1.1)}</g>`)
+    parts.push(`<g class="tvx tvs">${kit(2, 'ghost', 0, 980, 1.1)}</g>`)
+    parts.push(`<g class="tvx">${kit(4, 'upright', 0, 1060, 1.1)}</g>`)
+    parts.push('</svg>')
+    const img = new Image()
+    img.src = URL.createObjectURL(new Blob([parts.join('')], { type: 'image/svg+xml' }))
+    document.getElementById(mode).replaceChildren(img)
+  }
+  draw('light'); draw('dark')
+</script>
+</body>
+</html>
