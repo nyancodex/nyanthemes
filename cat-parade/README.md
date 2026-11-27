@@ -8,7 +8,13 @@ Built on the pattern of Anthropic's `theme-examples` plugin (v0.6.0).
 
 ## Use
 
-Enable the plugin. Every session sets the look at its start (`session.start`), so no command is needed. A new session shows it after your first message. There is no sound: a theme's sound is synthesized tones that the app plays on its own cues, so a meow can't be timed to a bubble.
+Install it from this repository's marketplace (a private repo: you need read access and a git credential for github.com; the [root README](../README.md#install) has every way to install, update and remove it, including the desktop app's menus):
+
+```text
+/plugin install cat-parade --marketplace nyancodex/nyanthemes
+```
+
+Once installed, it is on. Every session sets the look at its start (`session.start`), so no command is needed. A new session shows it after your first message. There is no sound: a theme's sound is synthesized tones that the app plays on its own cues, so a meow can't be timed to a bubble.
 
 ## Moods, weather and the world outside
 

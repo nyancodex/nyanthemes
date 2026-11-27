@@ -1,0 +1,12 @@
+{
+  "name": "nyanthemes",
+  "owner": { "name": "nyancodex" },
+  "description": "Animated desktop themes (backdrops behind the chat) for Claude Code.",
+  "plugins": [
+    {
+      "name": "cat-parade",
+      "source": "./cat-parade",
+      "description": "Storybook kittens live in a cozy room behind the Claude Code chat and react to the session."
+    }
+  ]
+}
