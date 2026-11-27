@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Parade world</title>
+<style>
+  :root { --ink: #2a241d; --bg: #f3ece0; --card: #fffaf2; --line: rgba(60, 50, 40, 0.18); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); font: 14px/1.45 system-ui, sans-serif; color: var(--ink); }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .bar button, .bar select { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: #e08a3c; color: #fff; border-color: #e08a3c; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pair img { width: 100%; aspect-ratio: 1; display: block; border-radius: 6px; background: #ddd; }
+  .scene .pair img { aspect-ratio: 1.6; }
+  figcaption { font-size: 12.5px; margin-top: 6px; }
+  .muted { opacity: 0.7; }
+  .large .grid { grid-template-columns: 1fr; max-width: 900px; }
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="World sheet">
+  <strong>The world through the window</strong>
+  <select id="season" aria-label="Season"></select>
+  <select id="weather" aria-label="Weather"></select>
+  <select id="view" aria-label="View"><option value="scene">Whole scene</option><option value="window">Window only</option></select>
+  <button id="still" aria-pressed="false" title="The reduced-motion still: animations off">Still</button>
+  <button id="large" aria-pressed="false" title="One card a row">Large</button>
+  <a href="./moods.html">Room preview</a>
+</div>
+<p class="muted">Each card: one step of the year, its day face (light mode) left and night face (dark mode) right, in the room or
+out in the garden (fair days of spring, summer and autumn, but for each day's third step). The mod moves on a step every
+<code>weatherMinutes</code> (10 by default).</p>
+<div class="grid" id="grid"></div>
+<script type="module">
+  // A contact sheet of world.js's year: every step of a season, light and dark, the whole scene (room or garden) or
+  // the window alone. URL options: ?season=winter&weather=snow&view=window&still&large.
+  import { catParadeSvg, WEATHERS } from '../hooks/scenes/cats.js'
+  import { DAYS, placeOf, SEASONS, TIMES, worldOf, WORLD_STEPS } from '../hooks/scenes/world.js'
+
+  const q = new URLSearchParams(location.search)
+  const el = id => document.getElementById(id)
+  const MOON = ['new moon', 'crescent', 'half moon', 'gibbous', 'full moon', 'gibbous', 'half moon', 'crescent']
+  let season = SEASONS.includes(q.get('season')) ? q.get('season') : 'summer'
+  let weather = WEATHERS.includes(q.get('weather')) ? q.get('weather') : 'world'
+  let still = q.has('still')
+  let view = q.get('view') === 'window' ? 'window' : 'scene'
+  for (const s of SEASONS) el('season').append(new Option(s[0].toUpperCase() + s.slice(1), s))
+  el('weather').append(new Option("Each step's weather", 'world'))
+  for (const w of WEATHERS) el('weather').append(new Option(w[0].toUpperCase() + w.slice(1), w))
+  el('season').value = season
+  el('weather').value = weather
+  el('view').value = view
+  document.body.classList.toggle('scene', view === 'scene')
+  el('still').setAttribute('aria-pressed', String(still))
+
+  const crop = (svg, mode) => {
+    let out = view === 'scene' ? svg : svg.replace(/viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"/, 'viewBox="1140 40 320 320" preserveAspectRatio="xMidYMid meet"')
+    if (still) out = out.replace('<style>', '<style>*{animation:none!important}')
+    const img = new Image()
+    img.alt = `${mode} window`
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(out)
+    return img
+  }
+  function draw() {
+    const grid = el('grid')
+    grid.replaceChildren()
+    const first = SEASONS.indexOf(season) * DAYS * TIMES.length
+    for (let k = first; k < first + DAYS * TIMES.length && k < WORLD_STEPS; k++) {
+      const w = worldOf(k)
+      const wx = weather === 'world' ? w.weather : weather
+      const fig = document.createElement('figure')
+      const pair = document.createElement('div')
+      pair.className = 'pair'
+      for (const mode of ['light', 'dark']) pair.append(crop(catParadeSvg(mode, 'storybook', { weather: wx, world: k }), mode))
+      const cap = document.createElement('figcaption')
+      cap.textContent = `${k}: day ${(w.day % DAYS) + 1}, ${TIMES[w.time][0]} / ${TIMES[w.time][1]} · ${MOON[w.moon]} · ${wx} · ${placeOf(k, wx)}`
+      fig.append(pair, cap)
+      grid.append(fig)
+    }
+  }
+  el('season').onchange = () => { season = el('season').value; draw() }
+  el('weather').onchange = () => { weather = el('weather').value; draw() }
+  el('view').onchange = () => { view = el('view').value; document.body.classList.toggle('scene', view === 'scene'); draw() }
+  el('still').onclick = () => { still = !still; el('still').setAttribute('aria-pressed', String(still)); draw() }
+  const setLarge = on => { document.body.classList.toggle('large', on); el('large').setAttribute('aria-pressed', String(on)) }
+  el('large').onclick = () => setLarge(!document.body.classList.contains('large'))
+  setLarge(q.has('large'))
+  draw()
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Parade preview</title>
+<style>
+  :root { --ink: #2a241d; --panel: rgba(255, 252, 246, 0.55); --line: rgba(60, 50, 40, 0.18); --chip: #fff; }
+  :root[data-mode="dark"] { --ink: #eeebf2; --panel: rgba(28, 27, 31, 0.55); --line: rgba(255, 255, 255, 0.12); --chip: #2a292f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #111; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); }
+  .bar { position: fixed; z-index: 10; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+    background: var(--chip); padding: 6px; border-radius: 10px; box-shadow: 0 2px 12px #0004; max-width: calc(100% - 20px); }
+  .bar button, .bar select { font: inherit; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  .bar a { color: var(--ink); align-self: center; padding: 0 4px; }
+  .bar .sep { width: 1px; background: var(--line); }
+  .bar button[aria-pressed="true"] { background: #e08a3c; color: #fff; border-color: #e08a3c; }
+  .time { position: fixed; z-index: 10; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+    background: var(--chip); padding: 6px 10px; border-radius: 10px; box-shadow: 0 2px 12px #0004; width: min(900px, calc(100% - 20px)); }
+  .time input[type=range] { flex: 1; }
+  .time select { max-width: 260px; font: inherit; }
+  .stats { font-size: 12px; opacity: 0.8; white-space: nowrap; }
+  #scene { position: fixed; inset: 0; }
+  #scene svg, #scene img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  .app { position: fixed; inset: 0; display: grid; grid-template-columns: 240px 1fr; pointer-events: none; }
+  .app.hidden { display: none; }
+  .side, .msg, .prompt { background: var(--panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--line); }
+  .side { margin: 0; border-width: 0 1px 0 0; padding: 60px 14px; }
+  .side div { height: 12px; margin: 14px 0; border-radius: 6px; background: var(--line); }
+  .chat { display: flex; flex-direction: column; align-items: center; padding: 70px 24px 70px; gap: 14px; }
+  .msg { width: min(720px, 100%); border-radius: 14px; padding: 14px 18px; }
+  .msg.user { width: auto; max-width: 520px; align-self: center; margin-left: 200px; }
+  .grow { flex: 1; }
+  .prompt { width: min(760px, 100%); border-radius: 16px; padding: 18px; opacity: 0.95; }
+  @media (max-width: 700px) { .app { grid-template-columns: 1fr; } .side { display: none; } .msg.user { margin-left: 0; } }
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="Preview options">
+  <button id="light" aria-pressed="true">Light window</button>
+  <button id="dark" aria-pressed="false">Dark window</button>
+  <button id="auto" aria-pressed="false" title="The shipped mode: follows the window's light or dark setting">Auto</button>
+  <button id="motion" aria-pressed="false">Reduced motion (still)</button>
+  <button id="mock" aria-pressed="true">Show app mock</button>
+  <button id="img" aria-pressed="true" title="Draw the scene as an image, like the desktop app does">As image</button>
+  <span class="sep"></span>
+  <select id="styles" aria-label="Kitten style"></select>
+  <a href="./kittens.html">Every pose up close</a>
+  <a href="./compare.html">Compare styles</a>
+</div>
+<div id="scene"></div>
+<div class="app" id="app">
+  <aside class="side"><div></div><div style="width:70%"></div><div style="width:85%"></div><div style="width:60%"></div></aside>
+  <main class="chat">
+    <div class="msg user">make the cats livelier</div>
+    <div class="msg">The kittens now nap, loaf, groom, gaze out of the window, knead, stretch, roll over, hunt, bat the yarn ball, boop noses and now and then chase each other, mostly near the edges so the middle stays calm.</div>
+    <div class="grow"></div>
+    <div class="prompt">Reply…</div>
+  </main>
+</div>
+<div class="time" role="group" aria-label="Time">
+  <button id="play" aria-pressed="true">Playing</button>
+  <input id="t" type="range" min="0" step="0.1" value="0" aria-label="Time in the loop">
+  <span id="tv" class="stats">0.0 s</span>
+  <select id="acts" aria-label="Jump to an action"><option value="">Jump to an action…</option></select>
+  <span id="stats" class="stats"></span>
+</div>
+<script type="module">
+  import { catParadeSvg, scenePlan, STYLES, COATS, PERIOD } from '../hooks/scenes/cats.js'
+  // Plain words only in the injected style: it goes inside the scene.
+  const scene = document.getElementById('scene')
+  const params = new URLSearchParams(location.search)
+  const state = { mode: 'light', still: false, mock: true, img: true, style: STYLES[params.get('style')] ? params.get('style') : 'storybook', play: true, t: 0 }
+  const sel = document.getElementById('styles')
+  for (const name of Object.keys(STYLES)) sel.add(new Option(name, name))
+  sel.value = state.style
+  sel.onchange = () => { state.style = sel.value; history.replaceState(null, '', '?style=' + sel.value); listActs(); draw() }
+  const range = document.getElementById('t')
+  range.max = String(PERIOD)
+  const SCRUB = '.mv,.fl,.pz,.bub,.zz,.ym,.yr,.mo,.ey'
+  function source() {
+    let svg = catParadeSvg(state.mode, state.style)
+    // ?focus=x,y,width crops the room around a point, for close checks of one moment.
+    const focus = params.get('focus')?.split(',').map(Number)
+    if (focus) svg = svg.replace(/viewBox="[^"]*"/, `viewBox="${focus[0] - focus[2] / 2} ${focus[1] - focus[2] * 0.3125} ${focus[2]} ${focus[2] * 0.625}"`)
+    if (state.still) svg = svg.replace('</svg>', '<style>*{animation:none!important}</style></svg>')
+    else if (!state.play) svg = svg.replace('</svg>', `<style>${SCRUB}{animation-play-state:paused!important;animation-delay:-${state.t}s!important}</style></svg>`)
+    return svg
+  }
+  function draw() {
+    const svg = source()
+    if (state.img) {
+      const img = new Image()
+      img.alt = 'Cat Parade scene'
+      img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+      scene.replaceChildren(img)
+    } else scene.innerHTML = svg
+    document.documentElement.dataset.mode = state.mode === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : state.mode
+    document.getElementById('app').classList.toggle('hidden', !state.mock)
+    for (const [id, on] of [['light', state.mode === 'light'], ['dark', state.mode === 'dark'], ['auto', state.mode === 'auto'], ['motion', state.still], ['mock', state.mock], ['img', state.img], ['play', state.play]]) {
+      document.getElementById(id).setAttribute('aria-pressed', String(on))
+    }
+    document.getElementById('play').textContent = state.play ? 'Playing' : 'Paused'
+    document.getElementById('tv').textContent = `${state.t.toFixed(1)} s`
+    const sizes = ['auto', 'light', 'dark'].map(m => catParadeSvg(m, state.style).length)
+    document.getElementById('stats').textContent = `size ${Math.max(...sizes).toLocaleString()} / 131,072`
+  }
+  function listActs() {
+    const acts = document.getElementById('acts')
+    acts.length = 1
+    const { cats } = scenePlan()
+    const all = cats.flatMap(c => c.acts.map(([t, a]) => ({ t, a, who: COATS[c.i].name })))
+    all.sort((x, y) => x.t - y.t)
+    for (const { t, a, who } of all) acts.add(new Option(`${t.toFixed(0)}s ${who}: ${a}`, String(t)))
+  }
+  document.getElementById('acts').onchange = e => { if (e.target.value) { state.t = Number(e.target.value); range.value = String(state.t); state.play = false; draw() } }
+  range.oninput = () => { state.t = Number(range.value); state.play = false; draw() }
+  document.getElementById('play').onclick = () => { state.play = !state.play; draw() }
+  document.getElementById('light').onclick = () => { state.mode = 'light'; draw() }
+  document.getElementById('dark').onclick = () => { state.mode = 'dark'; draw() }
+  document.getElementById('auto').onclick = () => { state.mode = 'auto'; draw() }
+  document.getElementById('motion').onclick = () => { state.still = !state.still; draw() }
+  document.getElementById('mock').onclick = () => { state.mock = !state.mock; draw() }
+  document.getElementById('img').onclick = () => { state.img = !state.img; draw() }
+  if (['dark', 'auto'].includes(params.get('mode'))) state.mode = params.get('mode')
+  if (params.has('t')) { state.t = Number(params.get('t')); state.play = false; range.value = params.get('t') }
+  if (params.get('mock') === '0') state.mock = false
+  listActs()
+  draw()
+</script>
+</body>
+</html>

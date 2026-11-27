@@ -1,0 +1,371 @@
+// The kittens moving with the session: the director's rules on their own (hooks/scenes/director.js), then the same
+// rules through the mod's hooks, as the engine raises the events and draws the backdrop.
+import type { On } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
+
+import { readOptions, SCENE, SCENE_ALT } from '../hooks/register'
+import { PERIOD, posesAt, WEATHERS } from '../hooks/scenes/cats.js'
+import type { Kind, Scene } from '../hooks/scenes/director.js'
+import {
+  altOf,
+  BACK_TO_THINK,
+  change,
+  firstScene,
+  HOLD,
+  holdOf,
+  layoutAt,
+  loopAt,
+  reweather,
+  ritualsInCommand,
+  ritualsInPrompt,
+  sceneOrNull,
+  settledIn,
+  Stage,
+  svgOf,
+  WALK_MAX,
+  WEATHER_CYCLE,
+} from '../hooks/scenes/director.js'
+import { moodLayout, MOODS, moodSvg, moodTiming } from '../hooks/scenes/moods.js'
+import { expectBackdropRules } from './backdrop-rules'
+
+const T0 = 1_000_000
+const BACKDROP = {
+  plugin: 'cat-parade',
+  component: 'Backdrop',
+  surface: 'desktop',
+  props: { plugin: 'cat-parade', scene: 'cat-parade', glass: { blur: 12, opacity: 0.55 } },
+} as const
+const SPINNER = { word: 'Working', message: null, suffix: '…' }
+const START = { cwd: '/work', surface: 'desktop', isInteractive: true } as const
+const TYPED = { wait: false, origin: { kind: 'composer' } } as const
+
+/** What the engine answers beneath the mod in these tests: the session starts, the look is drawn, logs go nowhere. */
+function engine(on: On) {
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('theme.set', () => ({ value: { isDrawn: true, requestId: 'look-1' } }))
+  on('ui.log', () => ({ value: undefined }))
+}
+
+/** Plays the stage as register.tsx's timers do (decide now, then again when it asks) until it stops asking or ms
+ * passes `until`; returns the time it got to and each scene shown, with when. */
+function play(stage: Stage, ms: number, until: number) {
+  const shown: Array<[number, Kind]> = []
+  let t = ms
+  for (let k = 0; k < 50; k++) {
+    const { show, wakeIn } = stage.decide(t)
+    if (show) shown.push([t, show.kind])
+    if (wakeIn === null || t + wakeIn > until) break
+    t += wakeIn
+  }
+  return { t, shown }
+}
+
+test('a prompt or a command names its rituals, in the order it names them', async () => {
+  expect(ritualsInPrompt('commit and push this, then deploy')).toEqual(['commit', 'push', 'deploy'])
+  expect(ritualsInPrompt('Ship v0.2.1')).toEqual(['deploy'])
+  expect(ritualsInPrompt('merge the PR')).toEqual(['merge'])
+  expect(ritualsInPrompt('our relationship, a pushover, a recommitment')).toEqual([])
+  expect(ritualsInCommand('git commit -m x && git push')).toEqual(['commit', 'push'])
+  expect(ritualsInCommand('git -C repo merge main')).toEqual(['merge'])
+  expect(ritualsInCommand('gh pr merge 12 --squash')).toEqual(['merge'])
+  expect(ritualsInCommand('git --no-pager -c user.name=x commit -am y')).toEqual(['commit'])
+  expect(ritualsInCommand('docker push img && npm publish')).toEqual(['deploy'])
+  // Not a ritual: other git commands, a word in an argument, an echo.
+  for (const plain of ['git status', 'git log --grep=push', 'echo commit', 'grep -r merge .']) {
+    expect(ritualsInCommand(plain)).toEqual([])
+  }
+})
+
+test('every scene the director draws keeps the backdrop rules, fresh, joined part way and walking home', async () => {
+  const idle = firstScene(T0)
+  for (const mood of MOODS) {
+    for (const weather of WEATHERS) expectBackdropRules(svgOf(change({ ...idle, weather }, mood, T0 + 3000)))
+    const k = MOODS.indexOf(mood)
+    const on = change({ ...idle, weather: WEATHERS[k % WEATHERS.length] ?? 'clear' }, mood, T0 + 3000)
+    const joined = reweather(on, 'rain', T0 + 7400)
+    const home = change(joined, 'idle', T0 + 30_000)
+    for (const scene of [joined, home, reweather(home, 'snow', T0 + 30_000 + WALK_MAX * 1000)]) {
+      expectBackdropRules(svgOf(scene))
+      expect(sceneOrNull(JSON.parse(JSON.stringify(scene)))).toEqual(scene)
+    }
+  }
+  // The same scene is the same string (the app restarts a picture whose string changed).
+  const think = change(idle, 'think', T0 + 3000)
+  expect(svgOf({ ...think })).toBe(svgOf(think))
+  expect(altOf(think)).toMatch(/praying/)
+  expect(altOf(reweather(idle, 'rain', T0 + 10_000))).toMatch(/rain outside$/)
+})
+
+test('a turn plays in order: ears up, each ritual whole, praying, typing, the rest, then home', async () => {
+  const stage = new Stage()
+  expect(stage.restore(null, T0).show?.kind).toBe('idle')
+  stage.sent({ quiet: true, rituals: ritualsInPrompt('commit and push this') })
+  stage.turnStarted()
+  const first = play(stage, T0, T0 + 60_000)
+  expect(first.shown.map(([, kind]) => kind)).toEqual(['listen', 'commit', 'push', 'think'])
+  // Each scene held its time: listening its beat, each ritual until its choreography played out.
+  const [tListen, tCommit, tPush, tThink] = first.shown.map(([t]) => t) as [number, number, number, number]
+  expect(tCommit - tListen).toBeGreaterThanOrEqual(HOLD.listen * 1000)
+  expect(tPush - tCommit).toBeGreaterThanOrEqual(1000 * moodTiming('commit', posesAt(loopAt(T0))).T)
+  expect(tThink - tPush).toBeGreaterThanOrEqual(1000 * 10)
+  // Claude starts writing: they type, once praying has had its time.
+  stage.spinner('reply')
+  const answer = play(stage, tThink + 1000, tThink + 60_000)
+  expect(answer.shown).toEqual([[tThink + HOLD.think * 1000, 'reply']])
+  const tReply = tThink + HOLD.think * 1000
+  // Back to thinking only after a long answer; typing again before then keeps them typing.
+  stage.spinner('think')
+  expect(stage.decide(tReply + 1000)).toEqual({ show: null, wakeIn: (BACK_TO_THINK - 1) * 1000 })
+  stage.spinner('reply')
+  expect(stage.decide(tReply + BACK_TO_THINK * 1000)).toEqual({ show: null, wakeIn: null })
+  // A command that is a ritual already played for this message plays nothing; a new one plays once.
+  stage.ran(['commit'])
+  stage.ran(['deploy', 'deploy'])
+  stage.turnEnded(false)
+  const go = stage.decide(tReply + BACK_TO_THINK * 1000)
+  expect(go.show?.kind).toBe('deploy')
+  const deploy = go.show as Scene
+  const home = play(stage, deploy.at + (go.wakeIn ?? 0), deploy.at + 200_000)
+  expect(home.shown.map(([, kind]) => kind)).toEqual(['idle'])
+  expect((home.shown[0]?.[0] ?? 0) - deploy.at).toBeGreaterThanOrEqual(1000 * moodTiming('deploy', deploy.from ?? []).T)
+  // Home: they walk from where the rocket launch left them.
+  expect(stage.scene?.from).toEqual(layoutAt(deploy, home.t))
+})
+
+test('a message into a running turn, a stopped turn and a stray spinner leave the room calm', async () => {
+  const stage = new Stage()
+  stage.restore(null, T0)
+  // No turn: the spinner alone wakes nobody.
+  stage.spinner('reply')
+  expect(play(stage, T0, T0 + 60_000).shown).toEqual([])
+  stage.turnStarted()
+  const praying = play(stage, T0, T0 + 60_000)
+  expect(praying.shown.map(([, kind]) => kind)).toEqual(['think'])
+  // Sent while Claude works: no standing up (that would break the ring), but its rituals still queue.
+  stage.sent({ quiet: false, rituals: ['merge'] })
+  expect(stage.want()).toBe('merge')
+  // Stopped: the waiting ritual is dropped, and they go home after the ring's hold.
+  stage.turnEnded(true)
+  const stopped = play(stage, praying.t, praying.t + 60_000)
+  expect(stopped.shown).toEqual([[T0 + HOLD.think * 1000, 'idle']])
+})
+
+test('the weather moves on without a jump, and waits for a walk home to end', async () => {
+  const idle = firstScene(T0)
+  // The loop joins where the clock has it, before and after.
+  const rainy = reweather(idle, 'rain', T0 + 40_000)
+  expect(rainy.weather).toBe('rain')
+  expect(Math.abs(((loopAt(rainy.at) + rainy.joined) % PERIOD) - loopAt(T0 + 40_000))).toBeLessThan(0.11)
+  expect(layoutAt(rainy, T0 + 41_000)).toEqual(layoutAt(idle, T0 + 41_000))
+  // A mood joins part way: same start, same places.
+  const think = change(idle, 'think', T0)
+  const later = reweather(think, 'snow', T0 + 5000)
+  expect([later.at, later.from, later.joined]).toEqual([think.at, think.from, 5])
+  // Walking home it waits, then the walkers are dropped and the loop carries on.
+  const stage = new Stage()
+  stage.restore(change(think, 'idle', T0 + 20_000), T0 + 20_000)
+  expect(settledIn(stage.scene as Scene, T0 + 21_000)).toBeGreaterThan(0)
+  const early = stage.weatherStep(T0 + 21_000)
+  expect(early.show).toBeNull()
+  expect(early.retryIn).toBeGreaterThan(0)
+  const settled = stage.weatherStep(T0 + 21_000 + (early.retryIn ?? 0))
+  expect(settled.show?.from).toBeNull()
+  expect(settled.show?.weather).toBe(WEATHER_CYCLE[1])
+  // A walk home holds the room too: nothing new starts mid-walk.
+  expect(holdOf(change(think, 'idle', T0), 'listen')).toBe(WALK_MAX)
+})
+
+test('a scene read back from state is checked before it is drawn', async () => {
+  const idle = firstScene(T0)
+  expect(sceneOrNull(idle)).toEqual(idle)
+  for (const bad of [null, 3, {}, { ...idle, kind: 'dance' }, { ...idle, weather: 'fog' }, { ...idle, at: Number.NaN },
+    { ...idle, joined: -1 }, { ...idle, from: [{ x: 1, y: 2 }] }, { ...idle, kind: 'think', from: null }]) {
+    expect(sceneOrNull(bad)).toBeNull()
+  }
+  // After a reload a mood still in state is over: they walk home from it; an idle scene is kept as it is.
+  const stage = new Stage()
+  const think = change(idle, 'think', T0)
+  expect(stage.restore(think, T0 + 9000).show?.kind).toBe('idle')
+  expect(stage.scene?.from).toEqual(layoutAt(think, T0 + 9000))
+  expect(new Stage().restore(idle, T0 + 9000).show).toBeNull()
+})
+
+test('the settings read with their defaults', async () => {
+  expect(readOptions({})).toEqual({ reactions: true, weatherMinutes: 10 })
+  expect(readOptions({ reactions: false, weatherMinutes: 0 })).toEqual({ reactions: false, weatherMinutes: 0 })
+  expect(readOptions({ weatherMinutes: 0.2 })).toEqual({ reactions: true, weatherMinutes: 1 })
+  expect(readOptions({ weatherMinutes: -3 }).weatherMinutes).toBe(0)
+})
+
+test('a whole turn moves the room the desktop draws, and every hook passes its event on as it came', async ($, on) => {
+  const clock = mock.clock(on, { now: T0 })
+  engine(on)
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: 'done' }))
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ok', stderr: '', interrupted: false } }))
+  await $.session.start(START)
+  const room = await $.ui.mount(BACKDROP)
+  const drawn = async () => {
+    const svg = await room.find({ type: 'Svg' })
+    const source = String(svg?.props.source ?? '')
+    expectBackdropRules(source)
+    return { source, alt: String(svg?.props.alt ?? '') }
+  }
+  await clock.settle()
+  // Its own scene from the start (joined where the clock has the loop), the everyday picture in words.
+  expect((await drawn()).alt).toBe(SCENE_ALT)
+  expect((await drawn()).source).not.toBe(SCENE)
+
+  expect(await $.prompt.submit({ text: 'please commit this', ...TYPED })).toMatchObject({ text: 'please commit this' })
+  expect(await $.turn.start({ text: 'please commit this', turnId: 't1' })).toEqual({ turnId: 't1' })
+  await clock.settle()
+  expect((await drawn()).alt).toMatch(/listening/)
+  await clock.advance(HOLD.listen * 1000)
+  expect((await drawn()).alt).toMatch(/box/)
+  await clock.advance(11_000)
+  expect((await drawn()).alt).toMatch(/praying/)
+
+  // Claude writes its answer: the desktop's spinner says so, and they type once the ring has had its time.
+  const spinner = await $.ui.mount({ plugin: 'cat-parade', component: 'Spinner', surface: 'desktop', props: { ...SPINNER, mode: 'responding' } })
+  await clock.advance(HOLD.think * 1000)
+  expect((await drawn()).alt).toMatch(/laptops/)
+
+  // Claude pushes: the push ritual plays after typing has had its time; the tool's answer goes back as it came.
+  const pushed = await $.tool.call({ tool: 'Bash', command: 'git push origin main' })
+  expect(pushed).toMatchObject({ result: { stdout: 'ok' } })
+  await clock.advance(HOLD.reply * 1000)
+  expect((await drawn()).alt).toMatch(/pushing/)
+
+  expect(await $.turn.complete({ turnId: 't1', reason: 'answer', answer: 'Pushed.', durationMs: 31_000, isAborted: false })).toMatchObject({ text: 'done' })
+  await clock.advance(16_000)
+  expect((await drawn()).alt).toBe(SCENE_ALT)
+  await spinner.unmount()
+  await room.unmount()
+})
+
+test('a refused or failed command, a subagent and the terminal move nothing', async ($, on) => {
+  const clock = mock.clock(on, { now: T0 })
+  engine(on)
+  let answer: 'deny' | 'error' = 'deny'
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('tool.call', { tool: 'Bash' }, () =>
+    answer === 'deny' ? { deny: 'not here' } : { result: { stdout: '', stderr: 'rejected', interrupted: false }, isError: true })
+  await $.session.start(START)
+  const room = await $.ui.mount(BACKDROP)
+  const alt = async () => String((await room.find({ type: 'Svg' }))?.props.alt ?? '')
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  await clock.advance(HOLD.think * 1000)
+  expect(await alt()).toMatch(/praying/)
+
+  await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })
+  answer = 'error'
+  await $.tool.call({ tool: 'Bash', command: 'git push' })
+  // A subagent answering, and the terminal's spinner: the room is not theirs.
+  await $.turn.start({ text: 'look around', turnId: 't2', agentId: 'a1' })
+  const theirs = await $.ui.mount({ plugin: 'cat-parade', component: 'Spinner', surface: 'desktop', requestId: 'a1', props: { ...SPINNER, mode: 'responding' } })
+  const terminal = await $.ui.mount({ plugin: 'cat-parade', component: 'Spinner', surface: 'terminal', props: { ...SPINNER, mode: 'responding' } })
+  await clock.advance(60_000)
+  expect(await alt()).toMatch(/praying/)
+  await theirs.unmount()
+  await terminal.unmount()
+
+  // A reload mid-turn (session.start again, the state kept): the mood is over, they walk home.
+  await $.session.start(START)
+  await clock.settle()
+  expect(await alt()).toBe(SCENE_ALT)
+  await room.unmount()
+})
+
+test('with reactions and the weather off, the room is the everyday scene whatever happens', { options: { reactions: false, weatherMinutes: 0 } }, async ($, on) => {
+  const clock = mock.clock(on, { now: T0 })
+  engine(on)
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  await $.session.start(START)
+  const room = await $.ui.mount(BACKDROP)
+  await $.turn.start({ text: 'commit and push', turnId: 't1' })
+  await clock.advance(30 * 60_000)
+  expect((await room.find({ type: 'Svg' }))?.props.source).toBe(SCENE)
+  await room.unmount()
+})
+
+test('the weather moves on every few minutes, as set', { options: { weatherMinutes: 2 } }, async ($, on) => {
+  const clock = mock.clock(on, { now: T0 })
+  engine(on)
+  await $.session.start(START)
+  const room = await $.ui.mount(BACKDROP)
+  const alt = async () => String((await room.find({ type: 'Svg' }))?.props.alt ?? '')
+  await clock.advance(60_000)
+  expect(await alt()).toBe(SCENE_ALT)
+  await clock.advance(60_000)
+  expect(await alt()).toMatch(/clouds outside$/)
+  await clock.advance(120_000)
+  expect(await alt()).toMatch(/rain outside$/)
+  await room.unmount()
+})
+
+test('every mood stands still as its finished picture (what reduced motion shows)', async () => {
+  const from = posesAt(40)
+  for (const mood of MOODS) {
+    const svg = moodSvg(mood, { mode: 'light', from })
+    // Each kitten's plain markup is where the mood leaves it...
+    for (const q of moodLayout(mood, from)) {
+      expect(`${mood} ${svg.includes(`transform="translate(${Math.round(q.x)} ${Math.round(q.y - q.l)}) scale(`)}`).toBe(`${mood} true`)
+    }
+    // ...showing exactly one drawing (each kitten of the mood; a coat used by a prop, like ginger in the rocket's
+    // porthole, has no --dl).
+    const kittens = svg.split('<g class="k-').slice(1).filter(chunk => /^[\w-]+" style="--dl/.test(chunk))
+      .map(chunk => chunk.slice(0, chunk.indexOf('</g></g></g></g>')))
+    expect(kittens.length).toBeGreaterThanOrEqual(7)
+    for (const chunk of kittens) expect(chunk.match(/step-end [^"]*" opacity="1"/g)?.length).toBe(1)
+  }
+})
+
+test('with reactions and the weather turned off mid-session, a scene an earlier load left in state is not drawn', { options: { reactions: false, weatherMinutes: 0 } }, async ($, on) => {
+  on('state.get', () => ({ value: { value: change(firstScene(T0), 'think', T0), version: 3 } }))
+  const room = await $.ui.mount(BACKDROP)
+  expect((await room.find({ type: 'Svg' }))?.props.source).toBe(SCENE)
+  await room.unmount()
+})
+
+test('a scene an earlier load left in state is drawn as it was, and a broken one falls back to the everyday scene', async ($, on) => {
+  let kept: unknown = change(firstScene(T0), 'reply', T0)
+  on('state.get', () => ({ value: { value: kept, version: 3 } }))
+  const room = await $.ui.mount(BACKDROP)
+  expect((await room.find({ type: 'Svg' }))?.props.source).toBe(svgOf(kept as Scene))
+  await room.unmount()
+  kept = { kind: 'reply', weather: 'fog' }
+  const again = await $.ui.mount(BACKDROP)
+  expect((await again.find({ type: 'Svg' }))?.props.source).toBe(SCENE)
+  await again.unmount()
+})
+
+test('a turn no message started is a fresh start for rituals; one a message started keeps its own', async () => {
+  const stage = new Stage()
+  stage.restore(null, T0)
+  stage.sent({ quiet: true, rituals: ['commit'] })
+  stage.turnStarted()
+  stage.ran(['commit'])
+  expect(stage.queue).toEqual(['commit'])
+  play(stage, T0, T0 + 120_000)
+  stage.turnEnded(false)
+  // An automated prompt starts the next turn: the same command plays again.
+  stage.turnStarted()
+  stage.ran(['commit'])
+  expect(stage.queue).toEqual(['commit'])
+})
+
+test('a commit run through PowerShell plays the commit too', async ($, on) => {
+  const clock = mock.clock(on, { now: T0 })
+  engine(on)
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('tool.call', { tool: 'PowerShell' }, () => ({ result: { stdout: '', stderr: '', interrupted: false } }))
+  await $.session.start(START)
+  const room = await $.ui.mount(BACKDROP)
+  await $.turn.start({ text: '', turnId: 't1' })
+  await clock.advance(HOLD.think * 1000)
+  expect(await $.tool.call({ tool: 'PowerShell', command: 'git -C C:/work commit -am "x"' })).toMatchObject({ result: { stdout: '' } })
+  await clock.settle()
+  expect(String((await room.find({ type: 'Svg' }))?.props.alt)).toMatch(/box/)
+  await room.unmount()
+})

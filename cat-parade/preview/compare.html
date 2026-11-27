@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Parade style compare</title>
+<style>
+  html, body { margin: 0; background: #111; font: 14px/1.45 system-ui, sans-serif; color: #eee; }
+  .bar { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 16px; align-items: center; }
+  .bar button { font: inherit; border: 1px solid #555; background: transparent; color: #eee; border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: #e08a3c; border-color: #e08a3c; color: #fff; }
+  .bar a { color: #f0b070; margin-left: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 8px; padding: 0 16px 16px; }
+  .col h2 { margin: 6px 0; font-size: 15px; font-weight: 600; text-align: center; }
+  .col a { color: inherit; }
+  .col img { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: 8px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="bar" id="bar" role="toolbar" aria-label="Coat"><span>Coat:</span></div>
+<div class="grid" id="grid"></div>
+<script type="module">
+  import { STYLES, COATS } from '../hooks/scenes/cats.js'
+  import { sheet } from './sheet.js'
+  // Every style side by side: one kitten running, sitting, meowing and asleep (styles without a sleep drawing show their fallback), in the light and dark room.
+  let coat = 0
+  const bar = document.getElementById('bar')
+  COATS.forEach((c, i) => {
+    const b = document.createElement('button')
+    b.textContent = c.name
+    b.onclick = () => { coat = i; draw() }
+    bar.appendChild(b)
+  })
+  const link = document.createElement('a')
+  link.href = './index.html'
+  link.textContent = 'back to the room'
+  bar.appendChild(link)
+  function draw() {
+    bar.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === coat)))
+    const grid = document.getElementById('grid')
+    grid.replaceChildren()
+    grid.style.setProperty('--cols', Object.keys(STYLES).length)
+    for (const style of Object.keys(STYLES)) {
+      const col = document.createElement('div')
+      col.className = 'col'
+      col.innerHTML = `<h2><a href="./kittens.html?style=${style}">${style}</a></h2>`
+      for (const mode of ['light', 'dark']) {
+        const kittens = [
+          { coat, pose: 'run', x: 120, y: 250, scale: 1.5 },
+          { coat, pose: 'sit', x: 300, y: 250, scale: 1.5 },
+          { coat, pose: 'meow', x: 300, y: 520, scale: 1.5 },
+          { coat, pose: 'sleep', x: 110, y: 520, scale: 1.5 },
+        ]
+        col.appendChild(sheet({ mode, style, viewBox: '10 40 400 540', kittens }))
+      }
+      grid.appendChild(col)
+    }
+  }
+  draw()
+</script>
+</body>
+</html>

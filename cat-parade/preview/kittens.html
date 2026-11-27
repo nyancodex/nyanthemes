@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Parade kittens up close</title>
+<style>
+  html, body { margin: 0; background: #111; font: 14px/1.45 system-ui, sans-serif; color: #eee; }
+  .bar { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 16px; align-items: center; }
+  .bar button, .bar select { font: inherit; border: 1px solid #555; background: transparent; color: #eee; border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  .bar option { color: #000; }
+  .bar button[aria-pressed="true"] { background: #e08a3c; border-color: #e08a3c; color: #fff; }
+  .bar a { color: #f0b070; margin-left: 8px; }
+  h2 { margin: 10px 16px 4px; font-size: 15px; font-weight: 600; }
+  img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="Options">
+  <select id="style" aria-label="Kitten style"></select>
+  <select id="pose" aria-label="Pose"><option value="">Every pose, every coat</option></select>
+  <button id="still" aria-pressed="false">Still</button>
+  <a href="./index.html">back to the room</a>
+  <a href="./compare.html">compare all styles</a>
+</div>
+<h2>Light room</h2><div id="light"></div>
+<h2>Dark room</h2><div id="dark"></div>
+<script type="module">
+  import { STYLES, POSES, COATS } from '../hooks/scenes/cats.js'
+  import { sheet } from './sheet.js'
+  // A grid of every coat (rows) in every pose (columns), or one pose for every coat, large.
+  const params = new URLSearchParams(location.search)
+  const state = { style: STYLES[params.get('style')] ? params.get('style') : 'storybook', pose: params.get('pose') ?? '', still: params.has('still') }
+  const styleSel = document.getElementById('style')
+  for (const name of Object.keys(STYLES)) styleSel.add(new Option(name, name))
+  const poseSel = document.getElementById('pose')
+  for (const p of POSES) poseSel.add(new Option(p, p))
+  styleSel.value = state.style
+  poseSel.value = state.pose
+  const sync = () => history.replaceState(null, '', `?style=${state.style}${state.pose ? `&pose=${state.pose}` : ''}${state.still ? '&still' : ''}`)
+  styleSel.onchange = () => { state.style = styleSel.value; sync(); draw() }
+  poseSel.onchange = () => { state.pose = poseSel.value; sync(); draw() }
+  document.getElementById('still').onclick = () => { state.still = !state.still; sync(); draw() }
+  function draw() {
+    document.getElementById('still').setAttribute('aria-pressed', String(state.still))
+    for (const mode of ['light', 'dark']) {
+      const kittens = []
+      let viewBox
+      const pick = params.get('coats')?.split(',').map(Number)
+      if (state.pose && pick) {
+        // A few coats, big: ?pose=sleep&coats=0,1,4
+        pick.forEach((i, k) => kittens.push({ coat: i, pose: state.pose, x: 170 + k * 340, y: 250, scale: 1.6 }))
+        viewBox = `0 0 ${pick.length * 340} 290`
+      } else if (pick) {
+        // Every pose of a few coats, big: ?coats=0,1
+        pick.forEach((i, r) => POSES.forEach((p, j) => kittens.push({ coat: i, pose: p, x: 130 + (j % 4) * 290, y: 190 + (r * 4 + Math.floor(j / 4)) * 200, scale: 1.6, label: p })))
+        viewBox = `0 0 1160 ${pick.length * 800 + 20}`
+      } else if (state.pose) {
+        COATS.forEach((c, i) => kittens.push({ coat: i, pose: state.pose, x: 110 + i * 230, y: 230, scale: 1.9, label: c.name }))
+        viewBox = '0 0 1640 270'
+      } else {
+        COATS.forEach((c, i) => POSES.forEach((p, j) => kittens.push({ coat: i, pose: p, x: 60 + j * 112, y: 120 + i * 128, scale: 1, label: i === 0 ? p : '' })))
+        viewBox = '0 0 1810 920'
+      }
+      document.getElementById(mode).replaceChildren(sheet({ mode, style: state.style, viewBox, kittens, still: state.still }))
+    }
+  }
+  draw()
+</script>
+</body>
+</html>

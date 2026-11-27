@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cat Parade moods</title>
+<style>
+  :root { --ink: #2a241d; --panel: rgba(255, 252, 246, 0.55); --line: rgba(60, 50, 40, 0.18); --chip: #fff; }
+  :root[data-mode="dark"] { --ink: #eeebf2; --panel: rgba(28, 27, 31, 0.55); --line: rgba(255, 255, 255, 0.12); --chip: #2a292f; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #111; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); }
+  .bar { position: fixed; z-index: 10; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+    background: var(--chip); padding: 6px; border-radius: 10px; box-shadow: 0 2px 12px #0004; max-width: calc(100% - 20px); }
+  .bar button, .bar select { font: inherit; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  .bar .sep { width: 1px; background: var(--line); }
+  .bar button[aria-pressed="true"] { background: #e08a3c; color: #fff; border-color: #e08a3c; }
+  .bar a { color: var(--ink); align-self: center; padding: 0 4px; }
+  .note { position: fixed; z-index: 10; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--chip); padding: 6px 12px; border-radius: 10px;
+    box-shadow: 0 2px 12px #0004; max-width: calc(100% - 20px); font-size: 13px; }
+  #scene { position: fixed; inset: 0; }
+  #scene img { width: 100%; height: 100%; display: block; object-fit: cover; }
+  /* The app mock, laid out as in the user's desktop window (2026-11-27): the chat column's frosted glass ends at scene
+     x ~1183 of 1600 (measured); its left edge at ~690 and the sidebar up to ~285 are inferred (a column centred in the
+     main area). moods.js CLEAR holds the same bands, so with the mock on, nothing a mood does should sit under the glass. */
+  .app { position: fixed; inset: 0; pointer-events: none; }
+  .app.hidden { display: none; }
+  .side, .chat { position: fixed; top: 0; bottom: 0; background: var(--panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--line); }
+  .side { left: 0; width: 17.8vw; border-width: 0 1px 0 0; padding: 60px 14px; }
+  .side div { height: 12px; margin: 14px 0; border-radius: 6px; background: var(--line); }
+  .chat { left: 43.1vw; width: 30.8vw; border-width: 0 1px; display: flex; flex-direction: column; padding: 90px 18px 40px; gap: 14px; }
+  .msg { border-radius: 14px; padding: 14px 18px; border: 1px solid var(--line); }
+  .msg.user { align-self: flex-end; max-width: 80%; }
+  .grow { flex: 1; }
+  .prompt { border-radius: 16px; padding: 18px; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div class="bar" role="toolbar" aria-label="Mood preview">
+  <button data-mood="idle" aria-pressed="true">Idle</button>
+  <button data-mood="listen" aria-pressed="false" title="You sent a message">Listen</button>
+  <button data-mood="think" aria-pressed="false" title="Claude is thinking">Think</button>
+  <button data-mood="reply" aria-pressed="false" title="Claude is answering">Reply</button>
+  <button data-mood="merge" aria-pressed="false">Merge</button>
+  <button data-mood="commit" aria-pressed="false">Commit</button>
+  <button data-mood="push" aria-pressed="false">Push</button>
+  <button data-mood="deploy" aria-pressed="false">Deploy</button>
+  <span class="sep"></span>
+  <button id="tour" aria-pressed="false" title="Send, think, answer, commit, push, deploy, then back to idle">Play a turn</button>
+  <span class="sep"></span>
+  <select id="world" aria-label="World step" title="The world through the window: season, day, time of day, moon"></select>
+  <button id="run" aria-pressed="false" title="Move the world on a step every few seconds (the mod: every weatherMinutes)">Run the world</button>
+  <select id="weather" aria-label="Weather"></select>
+  <button id="light" aria-pressed="true">Light</button>
+  <button id="dark" aria-pressed="false">Dark</button>
+  <button id="mock" aria-pressed="true">App mock</button>
+  <a href="./index.html">Everyday loop</a>
+</div>
+<div id="scene"></div>
+<div class="app" id="app">
+  <aside class="side"><div></div><div style="width:70%"></div><div style="width:85%"></div><div style="width:60%"></div></aside>
+  <main class="chat">
+    <div class="msg user">commit and push this, then deploy</div>
+    <div class="msg">Committed, pushed, and the deploy is out.</div>
+    <div class="grow"></div>
+    <div class="prompt">Reply…</div>
+  </main>
+</div>
+<div class="note" id="note"></div>
+<script type="module">
+  // Plays the scenes the way the mod does: each change of mood draws a new picture (as an image, as the
+  // desktop app does) starting from where the kittens were, so they walk instead of jumping. The weather
+  // and world changes redraw the current scene joined part way. URL options: ?mood=think&mode=dark&weather=rain,
+  // ?world=13 (a step of world.js's year; ?world= for the shipped window), ?at=12 (join the mood 12 s in, to see
+  // its settled picture at once).
+  import { catParadeSvg, posesAt, PERIOD, WEATHERS } from '../hooks/scenes/cats.js'
+  import { HOME_WALK, homeSvg, MOODS, moodLayout, moodSvg } from '../hooks/scenes/moods.js'
+  import { TIMES, WORLD_STEPS, worldOf } from '../hooks/scenes/world.js'
+
+  const q = new URLSearchParams(location.search)
+  const el = id => document.getElementById(id)
+  const loop0 = performance.now()
+  const loopAt = ms => ((ms - loop0) / 1000) % PERIOD
+  let mode = q.get('mode') === 'dark' ? 'dark' : 'light'
+  // 'world': the world step's own weather (what the mod draws); or one weather, to try any weather in any step.
+  let weather = WEATHERS.includes(q.get('weather')) ? q.get('weather') : 'world'
+  // The world step through the window, or null: the shipped window (the weatherMinutes setting at 0).
+  let world = q.has('world') ? (q.get('world') === '' ? null : Number(q.get('world')) % WORLD_STEPS) : 13
+  const sky = () => (weather === 'world' ? (world === null ? 'clear' : worldOf(world).weather) : weather)
+  // The scene now: which mood, when it began, and where the kittens started from.
+  let now = { mood: 'idle', at: loop0, from: null, startAt: 0 }
+
+  el('weather').append(new Option("World's weather", 'world'))
+  for (const w of WEATHERS) el('weather').append(new Option(w[0].toUpperCase() + w.slice(1), w))
+  el('weather').value = weather
+  const MOON = ['new moon', 'crescent', 'half moon', 'gibbous', 'full moon', 'gibbous', 'half moon', 'crescent']
+  const label = k => {
+    const w = worldOf(k)
+    return `${k}: ${w.season} day ${(w.day % 4) + 1}, ${TIMES[w.time].join(' / ')}, ${MOON[w.moon]}, ${w.weather}`
+  }
+  el('world').append(new Option('Shipped window (no world)', ''))
+  for (let k = 0; k < WORLD_STEPS; k++) el('world').append(new Option(label(k), String(k)))
+  el('world').value = world === null ? '' : String(world)
+
+  /** Where the kittens are at time ms in the current scene: the loop's moment, or the mood's end places. */
+  function layoutNow(ms) {
+    if (now.mood === 'idle') return posesAt(loopAt(ms))
+    return moodLayout(now.mood, now.from)
+  }
+
+  // Back from a mood, as the mod does it: the walk home alone (a light scene) for HOME_WALK seconds, then the
+  // everyday loop joined where it has got to (the loop with walkers on top is too heavy: the app holds it still).
+  let homeTimer = null
+  function draw(ms) {
+    const elapsed = (ms - now.at) / 1000
+    const walking = now.mood === 'idle' && now.from !== null && elapsed < HOME_WALK
+    const w = sky()
+    const svg = walking
+      ? homeSvg(now.from, now.startAt, { mode, weather: w, elapsed, world })
+      : now.mood === 'idle'
+        ? catParadeSvg(mode, 'storybook', { weather: w, startAt: now.startAt + elapsed, world })
+        : moodSvg(now.mood, { mode, weather: w, from: now.from, elapsed, world })
+    clearTimeout(homeTimer)
+    if (walking) homeTimer = setTimeout(() => draw(performance.now()), (HOME_WALK - elapsed) * 1000)
+    const img = new Image()
+    img.alt = ''
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+    el('scene').replaceChildren(img)
+    const outside = world === null ? 'shipped window' : `${worldOf(world).season} ${TIMES[worldOf(world).time][mode === 'dark' ? 1 : 0]}, ${MOON[worldOf(world).moon]}`
+    el('note').textContent = `${now.mood} · ${outside} · ${w} · ${mode} · ${Math.round(svg.length / 1000)}k characters`
+  }
+
+  // ?at=12 joins the first mood 12 s in (as the mod does when it redraws a mood part way).
+  let joinAt = Number(q.get('at') ?? 0) || 0
+  function go(mood) {
+    const ms = performance.now()
+    const from = layoutNow(ms)
+    now = { mood, at: ms - joinAt * 1000, from, startAt: loopAt(ms) }
+    joinAt = 0
+    for (const b of document.querySelectorAll('[data-mood]')) b.setAttribute('aria-pressed', String(b.dataset.mood === mood))
+    draw(ms)
+  }
+
+  for (const b of document.querySelectorAll('[data-mood]')) b.onclick = () => { stopTour(); go(b.dataset.mood) }
+  el('weather').onchange = () => { weather = el('weather').value; draw(performance.now()) }
+  const setWorld = k => {
+    world = k
+    el('world').value = k === null ? '' : String(k)
+    draw(performance.now())
+  }
+  el('world').onchange = () => setWorld(el('world').value === '' ? null : Number(el('world').value))
+  // Running the world: a step every 5 s (the mod's default is a step every 10 minutes).
+  let runner = null
+  el('run').onclick = () => {
+    if (runner) {
+      clearInterval(runner)
+      runner = null
+    } else {
+      runner = setInterval(() => setWorld(((world ?? -1) + 1) % WORLD_STEPS), 5000)
+    }
+    el('run').setAttribute('aria-pressed', String(!!runner))
+  }
+  const setMode = m => {
+    mode = m
+    document.documentElement.dataset.mode = m
+    el('light').setAttribute('aria-pressed', String(m === 'light'))
+    el('dark').setAttribute('aria-pressed', String(m === 'dark'))
+    draw(performance.now())
+  }
+  el('light').onclick = () => setMode('light')
+  el('dark').onclick = () => setMode('dark')
+  el('mock').onclick = () => {
+    const on = el('app').classList.toggle('hidden')
+    el('mock').setAttribute('aria-pressed', String(!on))
+  }
+
+  // A whole turn: a message, thinking, answering, then commit, push and deploy, then back to idle. The mod's own
+  // order and hold times are director.js Stage (tested in tests/reactions.test.tsx); this tour only shows the scenes.
+  const TOUR = [['listen', 4], ['think', 12], ['reply', 9], ['commit', 10], ['push', 13], ['deploy', 15], ['idle', 0]]
+  let timer = null
+  function stopTour() { clearTimeout(timer); timer = null; el('tour').setAttribute('aria-pressed', 'false') }
+  el('tour').onclick = () => {
+    if (timer) return stopTour()
+    el('tour').setAttribute('aria-pressed', 'true')
+    let k = 0
+    const step = () => {
+      const [mood, secs] = TOUR[k++]
+      go(mood)
+      if (k < TOUR.length) timer = setTimeout(step, secs * 1000)
+      else stopTour()
+    }
+    step()
+  }
+
+  document.documentElement.dataset.mode = mode
+  setMode(mode)
+  if (MOODS.includes(q.get('mood'))) go(q.get('mood'))
+  else draw(performance.now())
+</script>
+</body>
+</html>
