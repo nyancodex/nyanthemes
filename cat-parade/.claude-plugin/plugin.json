@@ -1,6 +1,6 @@
 {
   "name": "cat-parade",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Storybook kittens of seven coats live in a cozy room behind the chat: they nap, groom, knead, gaze out of the window, bat the yarn, boop noses and now and then chase each other, calmly and mostly at the edges. They perk up when you send a message, pray round a swelling sphere of light in cloaks and with magic weapons while a storm blows papers about as Claude thinks, type on laptops while it answers, and play out merges, commits, pushes and deploys. Send \"cat:sleep\" and they curl up for a three-minute nap, and now and then one flies across the room in a cape, floats like a ghost or strolls on two legs. Through the window a storybook year turns every few minutes: morning, noon and afternoon (dusk, night and before dawn in dark windows), the moon's phases, a tree through four seasons, their weather, and now and then a bird, a meteor or fireflies. On fair days of spring, summer and autumn they play out in the garden under the open sky. Sunny in light windows, dimly moonlit in dark ones.",
   "types": "./types/index.d.ts",
   "userConfig": {

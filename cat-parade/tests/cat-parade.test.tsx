@@ -391,3 +391,27 @@ test('the prayer is a storm: cloaks and weapons for all, papers and gusts, a sph
   expect(Math.min(...xs)).toBeLessThan(300)
   expect(Math.max(...xs)).toBeGreaterThan(1300)
 })
+
+test('no mood flashes: every looping animation of a mood prop is 0.45 s or slower', async () => {
+  // The app holds a scene still when it flashes (a spot swinging lighter and darker more than three times a second).
+  // 0.6.0's storm sphere shook every 0.11 s, and in the app the room went still with its kittens gone (a flash is the
+  // likely cause). Mood props are the m* classes of moods.js; a rule's duration is the first time in its animation.
+  let checked = 0
+  for (const mood of MOODS) {
+    const svg = moodSvg(mood, { mode: 'light', from: posesAt(40) })
+    const css = svg.slice(svg.indexOf('<style>'), svg.indexOf('</style>'))
+    for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/infinite/.test(body)) continue
+      if (!sel.split(',').some(s => /^\.m[a-z]{2}$/.test(s.trim()))) continue
+      for (const [, value] of body.matchAll(/animation(?:-duration)?\s*:\s*([^;]+)/g)) {
+        const time = /(\d*\.?\d+)(ms|s)\b/.exec(value)
+        if (!time) continue
+        const sec = Number(time[1]) / (time[2] === 'ms' ? 1000 : 1)
+        checked++
+        expect(`${mood} ${sel.trim()} ${sec}s ${sec >= 0.45}`).toBe(`${mood} ${sel.trim()} ${sec}s true`)
+      }
+    }
+  }
+  // It really read the loops (the storm alone has a dozen).
+  expect(checked).toBeGreaterThan(20)
+})

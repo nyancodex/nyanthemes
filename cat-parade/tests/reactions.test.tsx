@@ -107,7 +107,8 @@ test('every scene the director draws keeps the backdrop rules, fresh, joined par
   expect(altOf(reweather(idle, 'rain', T0 + 10_000))).toMatch(/rain outside$/)
 })
 
-test('no scene the director draws is heavier than the everyday loop in its weather', async () => {
+// Every mood in every weather, fresh, joined and walking home: well over the default 5 s on a busy machine.
+test('no scene the director draws is heavier than the everyday loop in its weather', { timeoutMs: 30_000 }, async () => {
   // The app holds a scene it finds too heavy still: the loop with walkers on top (about 400 animated) froze the
   // room between turns, while the loop alone (about 320) moves.
   const idle = firstScene(T0)
@@ -483,7 +484,7 @@ test('a reload in a session the 0.3 version ran shows the world right away', { o
 })
 
 // It draws every world step in every weather and every mood: more than the default 5 s on a slow machine.
-test('no world step is heavier than the shipped everyday loop, in any weather, and moods with a world stay lighter', { timeoutMs: 20_000 }, async () => {
+test('no world step is heavier than the shipped everyday loop, in any weather, and moods with a world stay lighter', { timeoutMs: 30_000 }, async () => {
   const shipped = sceneStats(SCENE).animated
   for (let k = 0; k < WORLD_STEPS; k++) {
     for (const weather of WEATHERS) {

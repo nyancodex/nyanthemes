@@ -6,8 +6,6 @@ Animated themes for the Claude Code desktop app: a picture that plays behind the
 | --- | --- |
 | [`cat-parade`](cat-parade/README.md) | Storybook kittens of seven coats in a cozy room behind the chat. They nap, groom, bat the yarn and boop noses; they react to the session (listen when you send, pray in cloaks in a storm while Claude thinks, type while it answers, play out commits, pushes, merges and deploys; send `cat:sleep` and they nap for three minutes; every 10 to 15 minutes one flies, floats like a ghost or strolls on two legs); and a storybook year turns outside the window. Sunny in light mode, moonlit in dark mode. |
 
-This repository is private. You can install from it only if you have been invited to it on GitHub.
-
 ## Contents
 
 - [Repository layout](#repository-layout)
@@ -30,7 +28,7 @@ nyanthemes/
 │   ├── tests/               # `claude plugin test` suites and the backdrop rules
 │   ├── preview/             # browser previews, not shipped to the app
 │   └── README.md            # how the theme works, "to change X, edit Y", rules the scene must keep
-└── snapshots/               # read-only copies of earlier cat-parade releases (0.2.0 to 0.5.0)
+└── snapshots/               # read-only copies of earlier cat-parade releases (0.2.0 to 0.6.0)
 ```
 
 `snapshots/` keeps each earlier release as it shipped, for comparing a change against what used to work and for going back. Don't edit them, and don't install them.
@@ -41,11 +39,7 @@ nyanthemes/
 
 - **Claude Code 2.1.275 or later** (the one-line install needs it). Check with `claude --version`.
 - **The Claude desktop app** to see the theme. A theme draws its backdrop only where the app draws themes; a plain terminal session runs the mod but shows no picture.
-- **Read access to this repository** on GitHub, and a **git credential for github.com** on your computer. The install never asks for a password, so set this up first, either:
-  - an SSH key added to your GitHub account, or
-  - the GitHub CLI: `gh auth login`, then `gh auth setup-git`.
-
-  Check it with `git ls-remote https://github.com/nyancodex/nyanthemes.git` (or the `git@github.com:` form if you use SSH). It should print a list of refs, not an error.
+- **git** on your computer. The repository is public, so no GitHub account or login is needed.
 
 ### Option A: from a terminal session (one line)
 
@@ -85,7 +79,7 @@ Start a **new** session in the desktop app and send a first message. The theme i
 For trying a change before it is merged, or running the theme without installing it:
 
 ```sh
-git clone git@github.com:nyancodex/nyanthemes.git
+git clone https://github.com/nyancodex/nyanthemes.git
 claude --plugin-dir /path/to/nyanthemes/cat-parade
 ```
 
@@ -139,7 +133,7 @@ claude plugin uninstall cat-parade
 
 | What you see | Why, and what to do |
 | --- | --- |
-| The install fails with a git or authentication error | Your computer has no github.com credential, or your account can't read this private repo. Set one up (see [What you need](#what-you-need)) and check with `git ls-remote`. |
+| The install fails with a git error | Check that git is installed and can reach GitHub: `git ls-remote https://github.com/nyancodex/nyanthemes.git` should print a list of refs, not an error. |
 | `Marketplace file not found at ...` | The source isn't this repo, or it was typed wrong. Use exactly `nyancodex/nyanthemes`. |
 | `Plugin "cat-parade" not found in marketplace "nyanthemes"` | The name is wrong. The plugin's name is `cat-parade`. |
 | Installed, but no kittens | Start a new session in the desktop app and send a message. Terminal sessions don't draw backdrops. |
@@ -150,12 +144,12 @@ To see why a mod did nothing, start a session with `claude --debug`: the debug l
 
 ## Contribute
 
-This repository is private: ask the owner for an invite first.
-
 ### 1. Set up
 
+Fork the repository on GitHub, then clone your fork:
+
 ```sh
-git clone git@github.com:nyancodex/nyanthemes.git
+gh repo fork nyancodex/nyanthemes --clone
 cd nyanthemes
 ```
 
@@ -235,7 +229,7 @@ Run your branch with `claude --plugin-dir ./cat-parade`, or name the folder in `
 
 - **Bump the version** in `cat-parade/.claude-plugin/plugin.json` for every change that reaches users: patch for a fix (0.5.0 → 0.5.1), minor for a feature (→ 0.6.0), major for a breaking change. A new version is how people who installed the theme see that there is something to update.
 - **Update the docs in the same change**: the cat-parade README's description, its "to change X, edit Y" rows, its rules, and its known limits, and this README if install or layout changes.
-- **Keep the release you replaced**: copy it into `snapshots/cat-parade-<old version>/` (without `preview/`), as was done for 0.2.0 to 0.5.0.
+- **Keep the release you replaced**: copy it into `snapshots/cat-parade-<old version>/` (without `preview/`), as was done for 0.2.0 to 0.6.0.
 - Commit with a message that says what changed and why. Files are committed with LF line endings (`.gitattributes`).
 - Never commit secrets, `.env` files, or personal paths. The mod keeps only scene kinds and positions in session state, never prompt or command text: keep it that way.
 
@@ -246,7 +240,7 @@ git push -u origin <short-topic>
 gh pr create
 ```
 
-Say in the pull request what changed, which previews to look at, the test result, and the new version. The owner reviews it and merges into `main`.
+`origin` is your fork, so the branch goes there and the pull request opens against `nyancodex/nyanthemes`. Say in the pull request what changed, which previews to look at, the test result, and the new version. The owner reviews it and merges into `main`.
 
 ### Adding a new theme
 

@@ -11,7 +11,7 @@
 //   a glowing sphere of knowledge above them. A storm blows up: each kitten wears a cloak of its own colour and
 //   holds a magic weapon of its own (CLOAKS, WEAPONS, stormProps), gusts and papers blow through the room (GUSTS,
 //   PAPERS), the cloaks flutter, and the sphere grows GROW_TO times bigger and brighter over GROW seconds, then
-//   trembles as if about to burst.
+//   throbs slowly as if about to burst (never fast: a flashing scene is held still by the app).
 // - reply: Claude is answering. Each pulls out a little laptop at the sides of the room and types away,
 //   code glyphs floating up.
 // - merge: they huddle and shrink into one big patchwork kitten (every coat's marks on one cat).
@@ -75,7 +75,7 @@ export const CLEAR = [[290, 685], [1195, 1485]]
 const ink = (x, y) => ({ x, y, l: 0 })
 const RING = { x: 1325, y: 680, rx: 96, ry: 70 }
 const SPHERE = { x: RING.x, y: 468 }
-/** The sphere grows to GROW_TO times its size over GROW seconds, then trembles. */
+/** The sphere grows to GROW_TO times its size over GROW seconds, then throbs slowly. */
 const GROW = 40
 const GROW_TO = 1.9
 const MERGE_AT = ink(1310, 774)
@@ -194,7 +194,7 @@ const PLANS = {
         const len = Math.round(Math.hypot(SPHERE.x - x, SPHERE.y - y))
         return `<circle cx="${n(x)}" cy="${n(y)}" r="9" fill="url(#mm-glow)"/><path d="${d}" class="mbw"/><path d="${d}" class="mbl" style="stroke-dasharray:${len};stroke-dashoffset:${len};animation-delay:${due}"/>`
       }).join('')}</g>`)
-      // The sphere grows bigger and brighter (GROW seconds), then trembles as if about to burst.
+      // The sphere grows bigger and brighter (GROW seconds), then throbs slowly as if about to burst.
       light.push(`<g transform="translate(${SPHERE.x} ${SPHERE.y})"><g class="mbx" transform="scale(${GROW_TO})" style="animation-delay:${ctx.at(E + 3.4)}">` +
         `<g class="mtr" style="animation-delay:${ctx.at(E + 3.4 + GROW)}"><g class="mbg" style="animation-delay:${ctx.at(E + 3.4)}"><circle r="120" fill="url(#mm-glow)"/><circle r="52" fill="#fffbea" opacity=".45"/></g>` +
         `<g class="mgr" style="animation-delay:${ctx.at(E + 3.4)}"><g class="mpl">` +
@@ -451,7 +451,7 @@ Object.assign(PLANS, MAGIC_PLANS)
 // ---------------------------------------------------------------------------------------------------
 // The storm while they pray: each kitten wears a cloak of its own colour (witch or knight) and holds a magic weapon of
 // its own; a gale blows through the room (wind streaks, papers tumbling across), the cloaks flutter in it, and the
-// sphere grows bigger and brighter until it trembles as if about to burst.
+// sphere grows bigger and brighter until it throbs as if about to burst.
 
 /** Cloak colours, one per seat round the ring: [cloth, edge]. */
 const CLOAKS = [['#6b4fa0', '#4a3474'], ['#b33a3a', '#7e2626'], ['#2f8f63', '#1f6344'], ['#2f4f8f', '#203766'],
@@ -629,7 +629,7 @@ const MOOD_CSS = [
   '.mrr{fill:none;stroke-width:4px}.mrt{font:800 12px ui-rounded,system-ui,sans-serif;text-anchor:middle;letter-spacing:.5px}',
   '.mcv{fill:none;stroke:#fff;stroke-width:2.6px;stroke-linecap:round;stroke-linejoin:round}',
   '.mwk{stroke-width:1.6px}',
-  // The storm: cloaks fluttering, weapons glowing, gusts and papers blowing across, the sphere swelling and trembling.
+  // The storm: cloaks fluttering, weapons glowing, gusts and papers blowing across, the sphere swelling and throbbing.
   '.mcf{transform-origin:4px -44px;animation:mclf .55s ease-in-out infinite alternate}',
   '@keyframes mclf{from{transform:skewX(-5deg) scaleX(1)}to{transform:skewX(9deg) scaleX(1.14)}}',
   '.mwd{fill:none;stroke:#6d4c30;stroke-width:3px;stroke-linecap:round}.mwz{fill:#ffd65a;stroke:#c99a20;stroke-width:1px}',
@@ -644,7 +644,10 @@ const MOOD_CSS = [
     '50%{transform:translate(820px,calc(var(--py) + 40px)) rotate(480deg)}75%{transform:translate(1240px,calc(var(--py) - 50px)) rotate(700deg)}100%{transform:translate(1700px,var(--py)) rotate(940deg)}}',
   `.mbx{animation:mbxg ${GROW}s cubic-bezier(.5,0,.9,.6) 1 both}@keyframes mbxg{from{transform:scale(1)}to{transform:scale(${GROW_TO})}}`,
   `.mbg{animation:mbgl ${GROW}s ease-in 1 both}@keyframes mbgl{from{opacity:0}to{opacity:1}}`,
-  '.mtr{animation:mtrm .11s linear infinite alternate}@keyframes mtrm{from{transform:translate(-2px,1px) rotate(-1deg)}to{transform:translate(2px,-1px) rotate(1deg)}}',
+  // Full size, it throbs slowly as if about to burst. Never fast: a bright spot that swings lighter and darker more than
+  // three times a second is a flash, and the app holds a flashing scene still (0.6.0 shook it every 0.11 s, the likely
+  // cause of the room freezing with its kittens gone). Every mood loop here is 0.45 s or slower (tested).
+  '.mtr{animation:mtrm 1.2s ease-in-out infinite alternate}@keyframes mtrm{from{transform:scale(.98)}to{transform:scale(1.035)}}',
 ].join('\n')
 
 const MOOD_DEFS =
