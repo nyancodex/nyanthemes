@@ -6,6 +6,10 @@ Animated themes for the Claude Code desktop app: a picture that plays behind the
 | --- | --- |
 | [`cat-parade`](cat-parade/README.md) | Storybook kittens of seven coats in a cozy room behind the chat. They nap, groom, bat the yarn and boop noses; they react to the session (listen when you send, pray in cloaks in a storm while Claude thinks, type while it answers, play out commits, pushes, merges and deploys; send `cat:sleep` and they nap for three minutes; every 10 to 15 minutes one flies, floats like a ghost or strolls on two legs); and a storybook year turns outside the window. Sunny in light mode, moonlit in dark mode. |
 
+![cat-parade in dark mode: seven kittens in a moonlit room](docs/preview.png)
+
+Released under the [MIT License](LICENSE).
+
 ## Contents
 
 - [Repository layout](#repository-layout)
@@ -28,10 +32,14 @@ nyanthemes/
 │   ├── tests/               # `claude plugin test` suites and the backdrop rules
 │   ├── preview/             # browser previews, not shipped to the app
 │   └── README.md            # how the theme works, "to change X, edit Y", rules the scene must keep
-└── snapshots/               # read-only copies of earlier cat-parade releases (0.2.0 to 0.6.0)
+├── docs/preview.png         # the picture above, also used by the buildwithclaude.com themes listing
+├── snapshots/               # read-only copies of earlier cat-parade releases (0.2.0 to 0.6.0)
+└── LICENSE                  # MIT
 ```
 
 `snapshots/` keeps each earlier release as it shipped, for comparing a change against what used to work and for going back. Don't edit them, and don't install them.
+
+`docs/preview.png` is the storybook scene in dark mode at 1600×900, with every loop paused 30 s in (what `preview/index.html?mode=dark&t=30` shows, without the toolbars). The [buildwithclaude.com themes page](https://buildwithclaude.com/themes) links to it by its raw GitHub URL, so keep the path. When the scene changes a lot, render it again: build the SVG with `catParadeSvg('dark', 'storybook')` from `cat-parade/hooks/scenes/cats.js`, pause it the way `preview/index.html` does (its `SCRUB` style), and screenshot it full-bleed at 1600×900 in a headless browser.
 
 ## Install
 
