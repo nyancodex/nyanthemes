@@ -224,7 +224,7 @@ claude plugin test cat-parade       # tests/*.test.tsx, must all pass
 node cat-parade/preview/sweep.mjs 60 --list   # only after changing the kitten planner (cats.js)
 ```
 
-- Validation must pass. One warning is known today: cat-parade's `plugin.json` has no `author`.
+- Validation must pass with no warnings.
 - Every test must pass. Don't weaken or delete a test to make it pass; a fix comes with a test that would have caught the bug.
 - The scene has hard limits the tests hold: under 131,072 characters per light or dark mode, every `id` with a hyphen, no images or comments in the SVG, and no scene heavier than the everyday loop (about 321 animated elements). The app holds a heavier scene still without telling anyone, so a scene that is too heavy looks like a broken theme.
 - A change to the planner (`hooks/scenes/cats.js`) is judged across many seeds with the sweep, not only by the shipped loop.
