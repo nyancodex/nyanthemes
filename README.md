@@ -205,6 +205,7 @@ On Windows, run it in Git Bash and write `python` in place of `python3` (there, 
 | `preview/kittens.html` | every coat in every pose |
 | `preview/compare.html` | all seven drawing styles side by side |
 | `preview/moods.html` | the mood scenes (the nap and the magic moments too), the world, the weathers, and "Play a turn" |
+| `preview/stages.html` | every stage side by side (a turn, the rituals, nap and wake, the magic moments), with what triggers each and how long it holds |
 | `preview/magic.html` | the three magic poses for every coat |
 | `preview/storm.html` | the storm prayer up close: cloaks, weapons and the swelling sphere |
 | `preview/world.html` | the whole storybook year, season by season |
